@@ -179,7 +179,10 @@ html[data-th=light] :is(.category-card[data-c=lower],.plan-card[data-card=lower]
 .plan-actions button { min-height:49px; display:flex; align-items:center; justify-content:center; gap:7px; }
 .home-preview { display:none; }
 .pose { margin:0; min-width:0; text-align:center; background:var(--raised); border-radius:var(--control); }
-.pose svg { display:block; width:100%; max-height:136px; fill:none; stroke:var(--accent); stroke-width:4; stroke-linecap:round; stroke-linejoin:round; }
+.pose img { display:block; width:100%; height:auto; max-height:180px; object-fit:contain; }
+.pose-pair.single-pose { grid-template-columns:minmax(0,1fr); }
+.single-pose .pose { width:min(100%,300px); justify-self:center; }
+.art-cue { margin-top:-6px; }
 .pose figcaption { color:var(--muted); font-size:.8rem; padding:0 6px 8px; }
 .pose-pair { margin:10px 0 14px; }
 .challenge-card,.challenge-track { --accent:var(--lime); --ink:#172106; }
@@ -253,6 +256,7 @@ nav .desktop-only { display:none; }
 }
 </style></head><body><div id="app"></div>
 <script type="module">
+import {exerciseArtwork,artworkProfiles} from "./exercise-artwork.js";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,GoogleAuthProvider,signInWithPopup} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {initializeFirestore,persistentLocalCache,collection,doc,getDocs,getDoc,setDoc,deleteDoc,updateDoc,query,where,writeBatch,getFirestore,runTransaction,orderBy,limit} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -423,7 +427,7 @@ function train(){
  const recent=(S.recentWorkouts||[]).filter(w=>w.programId===P.id&&w.date);
  const suggested=recent.find(w=>!w.imported)?.category==='upper'&&P.lower.length?'lower':P.upper.length?'upper':'lower';
  const c=S.category||suggested, editing=S.edit===c, blocks=groups(P,c);
- const featured=exOf(S.featured)||blocks[0]?.map(exOf).find(e=>movement(e))||exOf(blocks[0]?.[0]);
+ const featured=exOf(S.featured)||blocks[0]?.map(exOf).find(e=>illustrationFor(e))||exOf(blocks[0]?.[0]);
  return `<header class="row page-head home-head"><div><div class="s">${esc(new Date().toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'}))}</div><h1>${fr?'On s’entraîne ?':'Ready to train?'}</h1></div><button data-a="cog" class="ic" aria-label="${fr?'Réglages':'Settings'}">${icon('settings')}</button></header>`
   +(S.summary?sessionSummary():'')+(S.draft?draftCard():'')+`<div class="home-grid"><section>
   <h2 class="section-title">${fr?'Choisis ta séance':'Choose your workout'}</h2>
@@ -441,9 +445,9 @@ function train(){
    ${P[c].length&&!editing?`<div class="plan-actions"><button class="p" data-a="start" data-c="${c}">${fr?'Démarrer':'Start'} · ${categoryName(c)}</button>
    <button data-a="start" data-c="${c}" data-express="1">${icon('bolt')} ${fr?'Séance express':'Express workout'} · 20 min</button></div>`:''}
   </div></section><aside>
-   ${featured?`<div class="glass card home-preview"><div class="s">${fr?'Aperçu de la séance':'Workout preview'}</div><h2>${esc(dn(featured))}</h2>${movementDemo(featured)}<button data-a="hist" data-id="${esc(featured.id)}">${fr?'Voir la fiche exercice':'Open exercise sheet'}</button></div>`:''}
+   ${featured?`<div class="glass card home-preview"><div class="s">${fr?'Aperçu de la séance':'Workout preview'}</div><h2>${esc(dn(featured))}</h2>${exerciseIllustration(featured)}<button data-a="hist" data-id="${esc(featured.id)}">${fr?'Voir la fiche exercice':'Open exercise sheet'}</button></div>`:''}
    <div class="glass card challenge-card"><h2>${fr?'Défi calisthénie':'Calisthenics challenge'}</h2><p class="s">${fr?'4 niveaux · progression en pompes':'4 levels · push-up progression'}</p>
-   <div class="challenge-thumbs">${challengeLevels.slice(0,3).map(level=>poseFigure(level,0)).join('')}</div>
+   <div class="challenge-thumbs">${challengeLevels.slice(0,3).map(level=>challengeFigure(level,0)).join('')}</div>
    <button data-a="challenge" data-level="${challengeCurrent()}">${fr?'Voir les niveaux':'View levels'}</button></div>
    <div class="glass card"><h2>${fr?'Planning du moment':'Current schedule'}</h2><p class="s">${esc(new Date().toLocaleDateString(LOC(),{month:'long',year:'numeric'}))}</p>
    <div class="row program-picker"><select id="ps" aria-label="Program">${S.pr.map(p=>`<option value="${p.id}" ${p.id===P.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select><details class="mn"><summary aria-label="Program options">${icon('more')}</summary><div class="glass menu"><button data-a="newp">New program</button><button data-a="renp">Rename</button><button data-a="delp">Delete</button></div></details></div>
@@ -507,18 +511,18 @@ function familyOptions(selected,ownId){
   `<option value="${esc(f.id)}" ${selected===f.id?'selected':''}>${esc(f.title)}</option>`).join('');
 }
 function exerciseListItem(e){
- return `<button class="exercise-variant" data-a="hist" data-id="${esc(e.id)}"><span>${esc(dn(e))}</span><small class="tag">${e.type==='time'?'Timed':e.equipment?'With equipment':'No equipment'}</small>${icon('next')}</button>`;
+ return `<button class="exercise-variant" data-a="hist" data-id="${esc(e.id)}"><span>${esc(dn(e))}</span><small class="tag">${!illustrationFor(e)?textLabel('À illustrer','Needs illustration'):e.type==='time'?'Timed':e.equipment?'With equipment':'No equipment'}</small>${icon('next')}</button>`;
 }
 function exList(){
  const q=exerciseNameKey(S.q);
  const families=exerciseFamilies().map(f=>({...f,members:f.members.filter(e=>
-  (S.f==='all'||(S.f==='eq')===Boolean(e.equipment))&&
+  (S.f==='art'?!illustrationFor(e):S.f==='all'||(S.f==='eq')===Boolean(e.equipment))&&
   (!q||exerciseNameKey([f.title,familyTitles.get(f.id)?.en,familyTitles.get(f.id)?.fr,e.nameEn,e.nameFr,e.muscles,e.musclesFr].join(' ')).includes(q))
  )})).filter(f=>f.members.length);
  return families.map(f=>f.members.length===1
   ?`<section class="glass card family-card">${exerciseListItem(f.members[0])}</section>`
   :`<details class="glass card reveal family-card" ${q?'open':''}><summary><span><strong>${esc(f.title)}</strong><small>${f.members.length} variants</small></span>${icon('down')}</summary>${f.members.map(exerciseListItem).join('')}</details>`).join('')
-  ||'<p class="s">No exercise found.</p>';
+  ||`<p class="s">${S.f==='art'&&!q?textLabel('Tous les exercices de la bibliothèque sont illustrés.','Every exercise in the library has an illustration.'):'No exercise found.'}</p>`;
 }
 function familyReview(){
  const pending=S.ex.filter(e=>!e.familyId);
@@ -533,9 +537,17 @@ function familyReview(){
    <div class="row filters"><button data-a="expj">Export JSON</button><button class="p" data-a="save-families" ${S.familySaving?'disabled':''}>${textLabel('Enregistrer les familles','Save families')}</button></div>`
    :`<p class="s">${textLabel('Toutes les familles sont enregistrées.','All families are saved.')}</p>`}</details>`;
 }
-const exTab=()=>head('Exercises')+`<input id="q" placeholder="Search by name or muscle" value="${esc(S.q)}" style="margin-bottom:10px"><div class="row filters">${[['all','All'],['eq','With equipment'],['no','No equipment']].map(([k,l])=>`<button data-a="flt" data-k="${k}" class="${S.f==k?'p':''}">${l}</button>`).join('')}</div>
+const exTab=()=>head('Exercises')+`<input id="q" placeholder="Search by name or muscle" value="${esc(S.q)}" style="margin-bottom:10px"><div class="row filters">${[['all','All'],['eq','With equipment'],['no','No equipment'],['art',textLabel('À illustrer','Needs illustration')]].map(([k,l])=>`<button data-a="flt" data-k="${k}" class="${S.f==k?'p':''}">${l}</button>`).join('')}</div>
 <details class="glass card reveal"><summary><span>New exercise</span>${icon('down')}</summary><div style="height:8px"></div><input id="n-en" placeholder="English name"><div style="height:8px"></div><select id="n-t" aria-label="Type de mesure"><option value="reps">Reps (weight optional)</option><option value="time">Time (seconds)</option></select><label class="s"><input class="inline-check" id="n-side" type="checkbox"> Gauche et droite séparés</label><div style="height:8px"></div><select id="n-e" aria-label="Equipment"><option value="1">With equipment</option><option value="0">No equipment</option></select><label class="s">${textLabel('Famille de mouvements','Movement family')}<select id="n-family">${familyOptions()}</select></label><div style="height:8px"></div><button class="p" data-a="newex">Add exercise</button></details>`+
- familyReview()+`<div id="list">${exList()}</div>`;
+ (S.f==='art'?artworkQueue():'')+familyReview()+`<div id="list">${exList()}</div>`;
+function pendingArtwork(){
+ return S.ex.filter(e=>!illustrationFor(e)).sort((a,b)=>dn(a).localeCompare(dn(b),LOC()));
+}
+function artworkQueue(){
+ const list=pendingArtwork();
+ return list.length?`<div class="glass card"><div class="row section-head"><h2>${textLabel('À illustrer','Needs illustration')} · ${list.length}</h2>
+  <button data-a="copy-artwork">${textLabel('Copier la liste','Copy list')}</button></div><p class="s" id="artwork-status" role="status"></p></div>`:'';
+}
 async function saveExerciseFamilies(){
  if(!S.u||S.familySaving)return;
  const ids=S.ex.filter(e=>!e.familyId).map(e=>e.id);
@@ -631,55 +643,51 @@ const msg=(m,i)=>`<div class="glass card ${m.r=='user'?'chat-user':'chat-coach'}
 const ai=()=>!S.aiUrl?head('AI Coach',S.view?.coach)+`<div class="glass card"><p>Paste the address of your Cloudflare Worker to connect the coach. Tracking works without it.</p><input id="aiu" placeholder="https://workout-coach.xxx.workers.dev"><div style="height:8px"></div><button class="p" data-a="aiurl">Save</button></div>`:
  head('AI Coach',S.view?.coach)+`${S.usage?'<div class="s" style="margin-bottom:6px">AI requests today: '+S.usage.used+' / '+S.usage.limit+'</div>':''}<div class="s" style="margin-bottom:10px">Suggestions are never applied without your confirmation. The coach receives your message and workout context.</div>`+(S.chat.length?'':'<div class="glass card"><div class="s">Try: “Generate an Upper/Lower program for next month”, “Replace lateral raises”, or “Analyse my progress”.</div></div>')+S.chat.map(msg).join('')+(S.busy?'<div class="s">Thinking…</div>':'')+`<div class="glass card">${S.aiError?`<p class="s" role="status">${esc(S.aiError)}</p>`:''}<input id="ai-in" placeholder="Ask your coach…" value="${esc(S.aiRetry||'')}"><div style="height:8px"></div><button class="p" data-a="send" style="width:100%">${S.aiError?'Réessayer':'Send'}</button></div>`;
 const challengeLevels=[
- {name:'Pompes au mur',tip:'Pose les mains à hauteur des épaules. Plie les coudes en gardant la tête et le bassin alignés, puis repousse le mur.', poses:[
-  [110,53,92,68,70,83,43,122,88,84,66,100],
-  [123,49,108,66,82,82,43,122,102,87,66,100]
- ]},
- {name:'Pompes inclinées',tip:'Utilise un support stable. Garde le corps gainé et rapproche la poitrine du support avant de repousser.', poses:[
-  [112,47,94,63,70,80,40,120,105,82,103,103],
-  [115,70,99,81,72,93,40,120,87,96,103,103]
- ]},
- {name:'Pompes au sol',tip:'Place les mains sous les épaules. Descends avec le corps aligné, puis pousse le sol pour remonter.', poses:[
-  [120,58,102,72,70,91,36,117,104,96,102,120],
-  [121,92,103,101,70,106,36,117,85,113,102,120]
- ]},
- {name:'Pompes déclinées',tip:'Pose les pieds sur un support bas et stable. Garde le corps aligné pendant la descente et la remontée.', poses:[
-  [126,76,108,87,72,81,36,74,108,103,108,120],
-  [126,99,108,109,72,98,36,74,89,116,108,120]
- ]}
+ {name:'Pompes au mur',tip:'Pose les mains à hauteur des épaules. Plie les coudes en gardant la tête et le bassin alignés, puis repousse le mur.'},
+ {name:'Pompes inclinées',tip:'Utilise un support stable. Garde le corps gainé et rapproche la poitrine du support avant de repousser.'},
+ {name:'Pompes au sol',tip:'Place les mains sous les épaules. Descends avec le corps aligné, puis pousse le sol pour remonter.'},
+ {name:'Pompes déclinées',tip:'Pose les pieds sur un support bas et stable. Garde le corps aligné pendant la descente et la remontée.'}
 ];
-challengeLevels[0].labels=['Bras tendus','Bras fléchis'];
-challengeLevels[1].labels=['Position haute','Poitrine au support'];
-challengeLevels[2].labels=['Planche','Position basse'];
-challengeLevels[3].labels=['Pieds surélevés','Position basse'];
-const movements=[
- {match:/goblet squat|squat gobelet|squat gob(e|é)let/,labels:['Debout','En bas'],poses:[
-  [83,28,83,44,84,78,87,119,99,65,108,50], [99,46,95,61,72,88,103,119,109,78,118,63]
- ],knees:[[86,98],[110,91]]},
- {match:/hip thrust/,labels:['Hanches basses','Hanches hautes'],poses:[
-  [47,63,59,76,97,103,130,119,78,90,96,98], [46,65,58,77,97,74,130,119,77,76,94,74]
- ],knees:[[126,83],[128,71]]},
- {match:/slow tempo push.up|pompes tempo/, ...challengeLevels[2]},
- {match:/wide.grip pull.up|tractions prise large/,labels:['Bras tendus','Menton au-dessus'],poses:[
-  [85,57,85,69,85,96,88,122,67,48,53,24], [85,18,85,32,85,65,90,91,59,46,53,24]
- ],bar:true}
-];
-const movement=e=>e&&movements.find(m=>m.match.test(nz(e.nameEn+' '+(e.nameFr||''))));
-function poseFigure(level,i,label=false){
- const [hx,hy,sx,sy,px,py,fx,fy,ex,ey,wx,wy]=level.poses[i];
- const base=level.bar?'M39 24H131':'M25 121H145';
- const support=level===challengeLevels[0]?'M66 90v31':level===challengeLevels[1]?'M102 121v-17h39':level===challengeLevels[3]?'M36 121V74H24':'';
- return `<figure class="pose"><svg viewBox="0 0 170 140" aria-hidden="true">
-   <path d="${base} ${support}" opacity=".28"/><circle cx="${hx}" cy="${hy}" r="8"/><path d="M${sx} ${sy} L${hx-5} ${hy+7} M${sx} ${sy} L${px} ${py} ${level.knees?`L${level.knees[i].join(' ')}`:''} L${fx} ${fy} M${sx} ${sy} L${ex} ${ey} L${wx} ${wy}"/>
- </svg>${label?`<figcaption>${level.labels[i]}</figcaption>`:''}</figure>`;
+const challengeProfiles=['wall-push-up','incline-push-up','push-up','decline-push-up'];
+const artworkByName=new Map([
+ ...X.split('\n').flatMap(line=>{
+  const [id,en,fr]=line.split('|');
+  return [[exerciseNameKey(en),id],[exerciseNameKey(fr),id]];
+ }),
+ ['pompe au sol','pu'],['pompes au sol','pu'],['pompe tempo','spu'],['pompes tempo','spu'],
+ ['tempo push up','spu'],['pompes prise diamant','dia']
+]);
+function illustrationFor(e){
+ if(!e)return null;
+ const key=artworkByName.get(exerciseNameKey(e.nameEn))||artworkByName.get(exerciseNameKey(e.nameFr));
+ const entry=key&&exerciseArtwork[key];
+ return entry?typeof entry==='string'?[entry,'']:entry:null;
 }
-const posePair=level=>`<div class="pose-pair">${poseFigure(level,0,true)}${poseFigure(level,1,true)}</div>`;
-const poseAnimation=level=>`<details class="reveal motion-demo"><summary>Voir en mouvement</summary>
- <div class="animated-poses" aria-hidden="true">${poseFigure(level,0)}${poseFigure(level,1)}</div></details>`;
-const movementDemo=(e,animate=false)=>{
- const demo=movement(e);
- return demo?posePair(demo)+(animate?poseAnimation(demo):''):'';
-};
+function artworkPose(profile,i,caption,alt,eager){
+ const url=`assets/exercises/${profile}-${i===0?'a':'b'}.webp`;
+ return `<figure class="pose"><img src="${url}" alt="${esc(alt)}" width="480" height="384" ${eager?'fetchpriority="high"':'loading="lazy"'} decoding="async">
+  ${caption?`<figcaption>${esc(caption)}</figcaption>`:''}</figure>`;
+}
+function artworkPair(profile,name,eager=false){
+ const [first,second]=artworkProfiles[profile];
+ const captions=S.lang==='fr'?[first,second]:second?['Starting position','End position']:['Hold position'];
+ return `<div class="pose-pair ${second?'':'single-pose'}">${captions.map((caption,i)=>caption?artworkPose(profile,i,second?`${i===0?'A':'B'} · ${caption}`:caption,name+' · '+caption,eager):'').join('')}</div>`;
+}
+function exerciseIllustration(e,eager=false){
+ const illustration=illustrationFor(e);
+ if(!illustration)return '';
+ const [profile,cue]=illustration;
+ return artworkPair(profile,dn(e),eager)+(cue?`<p class="s art-cue">${esc(S.lang==='fr'?cue:({'Descends lentement':'Lower slowly','Marque 1 s en haut':'Hold 1 s at the top','Marque 2 s en bas':'Hold 2 s at the bottom','Marque 2 s en haut':'Hold 2 s at the top'}[cue]||cue))}</p>`:'');
+}
+function artworkAnimation(profile){
+ if(!artworkProfiles[profile][1])return '';
+ return `<details class="reveal motion-demo"><summary>${textLabel('Alterner les positions','Alternate positions')}</summary>
+  <div class="animated-poses" aria-hidden="true">${artworkPose(profile,0,'','',false)}${artworkPose(profile,1,'','',false)}</div></details>`;
+}
+function challengeFigure(level,poseIndex){
+ const profile=challengeProfiles[challengeLevels.indexOf(level)];
+ return artworkPose(profile,poseIndex,'','',false);
+}
 const challengeBest=i=>Math.max(0,...(S.challengeLog?.[i]||[]).map(attempt=>attempt.reps));
 const challengeGoals=[20,15,15];
 const challengeUnlocked=i=>i<3||challengeBest(2)>=challengeGoals[2];
@@ -693,9 +701,9 @@ function challengeView(){
    const best=challengeBest(n),unlocked=challengeUnlocked(n);
    const status=!unlocked?'À débloquer':challengeGoals[n]&&best>=challengeGoals[n]?'Objectif atteint':best?'En cours':'À essayer';
    const description=unlocked?(best?`Record · ${best} reps`:challengeGoals[n]?`Objectif · ${challengeGoals[n]} reps`:'Nouvelle variante'):`Se débloque à ${challengeGoals[2]} pompes au sol`;
-   if(i!==n||!unlocked)return `<button class="glass challenge-level" data-a="challenge" data-level="${n}" ${unlocked?'':'disabled'}>${poseFigure(l,0)}<span><small>Niveau ${n+1} · ${status}</small><strong>${l.name}</strong><small>${description}</small></span>${icon('next')}</button>`;
+   if(i!==n||!unlocked)return `<button class="glass challenge-level" data-a="challenge" data-level="${n}" ${unlocked?'':'disabled'}>${challengeFigure(l,0)}<span><small>Niveau ${n+1} · ${status}</small><strong>${l.name}</strong><small>${description}</small></span>${icon('next')}</button>`;
    return `<section class="glass card challenge-card challenge-detail"><span class="tag">Niveau ${i+1} · ${status}</span>
-   <h2>${level.name}</h2>${posePair(level)}${poseAnimation(level)}<p>${level.tip}</p>
+   <h2>${level.name}</h2>${artworkPair(challengeProfiles[n],level.name)}${artworkAnimation(challengeProfiles[n])}<p>${level.tip}</p>
    <label for="challenge-reps" class="s">Répétitions réalisées</label>
    ${rows.length?`<p class="s">Dernière tentative · ${rows.at(-1).reps} répétitions</p>`:''}
    <div class="row"><input id="challenge-reps" type="number" min="1" max="500" inputmode="numeric" placeholder="0"><button class="p" data-a="challenge-save">Enregistrer</button></div>
@@ -814,9 +822,9 @@ function guidedView(){
   <div class="rest-dial" id="rest-dial" style="--remaining:${restPercent()}%"><span id="rt">${fm(Math.max(0,RT.end-Date.now())+999)}</span></div>
   <div class="row"><button data-a="rt15">+15 s</button><button class="p" data-a="rtx">Passer le repos</button></div></div>
   <div class="glass card guided-card"><span class="tag">Ensuite · ${stepLabel}</span><h2>${title}</h2>
-   ${movementDemo(e)}${history}${tipsHtml(e)}</div>${priorEditor()}${upcoming(g,blocks)}${finish?`<div class="glass row session-actions">${finish}</div>`:''}`;
+   ${exerciseIllustration(e,true)}${history}${tipsHtml(e)}</div>${priorEditor()}${upcoming(g,blocks)}${finish?`<div class="glass row session-actions">${finish}</div>`:''}`;
  return header+priorEditor()+`<div class="glass card guided-card">
-  <span class="tag step-label">${stepLabel}</span><h2>${title}</h2>${movementDemo(e)}${history}
+  <span class="tag step-label">${stepLabel}</span><h2>${title}</h2>${exerciseIllustration(e,true)}${history}
   <div class="series-fields">${exerciseFields(e).map(([key,label])=>`<div class="series-field"><label for="guided-${key}">${label}</label>
    <div class="stepper"><button data-a="step-value" data-key="${key}" data-dir="-1" aria-label="Diminuer · ${label}">−</button>
     <input id="guided-${key}" data-guided="${key}" type="number" min="0" step="${key==='kg'?'any':'1'}" inputmode="${key==='kg'?'decimal':'numeric'}" value="${esc(value[key]??previous?.[key]??'')}">
@@ -895,12 +903,12 @@ function hist(){const e=exOf(S.view.hist),t=e.type=='time',L=S.h,hw=L.some(l=>l.
  const sd=d=>new Date(d).toLocaleDateString(LOC(),{day:'numeric',month:'short'});
  const id=exerciseFamily(e),family=exerciseFamilies().find(f=>f.id===id);
  const siblings=family.members.filter(other=>other.id!==e.id);
- const familyPanel=`<section class="glass card"><h2>${esc(family.title)}</h2>
+ const familyPanel=`<section class="glass card"><h2>${esc(family.title)}</h2>${illustrationFor(e)?'':`<span class="tag">${textLabel('À illustrer','Needs illustration')}</span>`}
   ${siblings.length?`<details class="reveal"><summary>${textLabel('Autres variantes','Other variants')}${icon('down')}</summary>${siblings.map(exerciseListItem).join('')}</details>`:''}
   <details class="reveal"><summary>${textLabel('Changer de famille','Change family')}${icon('down')}</summary>
   <div class="row"><select id="exercise-family" aria-label="${textLabel('Famille de mouvements','Movement family')}">${familyOptions(id,'exercise:'+e.id)}</select>
   <button data-a="exercise-family" data-id="${esc(e.id)}">${textLabel('Enregistrer','Save')}</button></div></details></section>`;
- return head(esc(dn(e)),1)+familyPanel+`<div class="glass card"><p>${t?'Durée':'Répétitions'} · ${isSided(e)?'Gauche et droite':'Passage simple'}</p><button data-a="exercise-type" data-id="${esc(e.id)}">Modifier le type de mesure</button></div><p class="s" style="margin-top:-8px"><button data-a="ren" data-id="${e.id}">Rename</button></p>${tipsHtml(e,1)}<div class="glass card"><div class="row" style="text-align:center"><div style="flex:1"><div class="big">${L.length}</div><div class="s">Sessions</div></div><div style="flex:1"><div class="big">${L.length?mx+' '+u:'–'}</div><div class="s">Best</div></div><div style="flex:1"><div class="big">${L.length?sd(L[0].date):'–'}</div><div class="s">Last</div></div></div>`+
+ return head(esc(dn(e)),1)+tipsHtml(e,1)+familyPanel+`<div class="glass card"><p>${t?'Durée':'Répétitions'} · ${isSided(e)?'Gauche et droite':'Passage simple'}</p><button data-a="exercise-type" data-id="${esc(e.id)}">Modifier le type de mesure</button></div><p class="s" style="margin-top:-8px"><button data-a="ren" data-id="${e.id}">Rename</button></p><div class="glass card"><div class="row" style="text-align:center"><div style="flex:1"><div class="big">${L.length}</div><div class="s">Sessions</div></div><div style="flex:1"><div class="big">${L.length?mx+' '+u:'–'}</div><div class="s">Best</div></div><div style="flex:1"><div class="big">${L.length?sd(L[0].date):'–'}</div><div class="s">Last</div></div></div>`+
  (pts.length>1?`<div class="s" style="margin-top:12px">Top ${t?'time':hw?'weight':'reps'} per session</div><svg viewBox="0 0 300 70" class="chart"><polyline fill="none" stroke="var(--chart)" stroke-width="2" points="${xy.map(q=>q.join(',')).join(' ')}"/>${xy.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="3.5" fill="var(--chart)"/>`).join('')}</svg>`:'<div class="s" style="margin-top:12px">Log at least 2 sessions to see a chart.</div>')+
  `<div class="s">Used in: ${used||'no program'}</div></div><div class="glass card">`+(L.map(l=>`<div class="item"><b>${fd(l.date)}</b>${l.imported?' <span class="tag">imported</span>':''}<div class="ch">${l.sets.map(x=>`<span class="tag">${fs(x)}</span>`).join('')}</div>${l.feeling?`<p class="s">Ressenti · ${esc(l.feeling)}</p>`:''}<div class="s">${hw?'Volume: '+l.sets.reduce((a,x)=>a+x.r*x.kg,0)+' kg':''}${l.duration?' · Time: '+fm(l.duration*1000):''}</div></div>`).join('')||'<p class="s">No history yet.</p>')+`</div>`}
 const nav=()=>`<nav class="glass" aria-label="Workout Tracker"><strong class="desktop-only brand">${icon('train')} Workout Tracker</strong>${[['train','Training'],['ex','Exercises'],['st',S.lang==='fr'?'Stats':'Statistics'],['ai','AI Coach']].map(([k,l])=>{
@@ -929,7 +937,7 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(
 /* ---------- Tips ---------- */
 const tipsHtml=(e,full)=>{const l=e.tips?`<ul style="margin:6px 0;padding-left:20px">${e.tips.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:'<div class="s" style="margin:6px 0">Tips are being prepared…</div>',
  b=`<div class="row"><button data-a="demo" data-id="${e.id}" style="flex:1">▶ Demo video</button>${full&&e.tips?`<button data-a="tipe" data-id="${e.id}" style="flex:1">Edit tips</button>`:''}</div>`;
- return full?`<div class="glass card"><h2>How to</h2>${movementDemo(e,true)}<div class="s">${esc(e.muscles||'')}</div>${l}${e.tips&&!e.tipsEdited?'<div class="s" style="margin-bottom:8px">AI-generated: double-check the technique.</div>':''}${b}</div>`:`<details class="reveal"><summary class="s"><span>ⓘ Tips &amp; demo</span>${icon('down')}</summary>${l}${b}</details>`};
+ return full?`<div class="glass card"><h2>How to</h2>${exerciseIllustration(e)+(illustrationFor(e)?artworkAnimation(illustrationFor(e)[0]):'')}<div class="s">${esc(e.muscles||'')}</div>${l}${e.tips&&!e.tipsEdited?'<div class="s" style="margin-bottom:8px">AI-generated: double-check the technique.</div>':''}${b}</div>`:`<details class="reveal"><summary class="s"><span>ⓘ Tips &amp; demo</span>${icon('down')}</summary>${l}${b}</details>`};
 async function genTips(){if(S.gen||!S.aiUrl)return;S.gen=1;S.sk=S.sk||{};
  try{while(1){const m=S.ex.filter(e=>!e.tips&&!S.sk[e.id]).slice(0,8);if(!m.length)break;
   const tok=await auth.currentUser.getIdToken(),r=await fetch(S.aiUrl,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({mode:'tips',names:m.map(e=>e.nameEn)})});
@@ -1212,6 +1220,12 @@ const A={
   catch{alert('Impossible d’enregistrer le programme du mois.');}
  },
  'save-families':saveExerciseFamilies,
+ 'copy-artwork':async()=>{
+  const text=pendingArtwork().map(e=>[e.id,e.nameFr,e.nameEn,familyTitle(exerciseFamily(e),[e])].join(' · ')).join('\n');
+  try{await navigator.clipboard.writeText(text);$('#artwork-status').textContent=textLabel('Liste copiée.','List copied.');}
+  catch{await dl('exercices-a-illustrer.txt',text,'text/plain');}
+ },
+
  'exercise-family':async d=>{
   const e=exOf(d.id),familyId=$('#exercise-family')?.value;
   if(!e||!familyId||S.familySaving)return;
