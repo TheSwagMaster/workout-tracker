@@ -173,11 +173,22 @@ nav button.on { background:var(--field); color:var(--accent); border-color:var(-
 .guided-inputs label { flex:1; }
 .guided-inputs input { margin-top:4px; }
 .guided-card h2 { font-size:1.5rem;margin:4px 0 12px; }
+.inline-check { width:auto; min-height:0; display:inline; }
+.express { margin-top:10px; }
+.guided-card textarea { width:100%; min-height:70px; resize:vertical; font:inherit; color:inherit; background:var(--field); border:1px solid var(--line); border-radius:12px; }
+progress { width:100%; accent-color:var(--accent); }
+.exercise-demo { display:block; width:min(100%,260px); margin:8px auto; color:var(--accent); fill:none; stroke:currentColor; stroke-width:4; stroke-linecap:round; stroke-linejoin:round; }
+.demo-pose-1 { opacity:0; }
+@media (prefers-reduced-motion:no-preference) {
+ .demo-pose-0 { animation:demo-switch 3s steps(1,end) infinite; }
+ .demo-pose-1 { animation:demo-switch 3s steps(1,end) infinite reverse; }
+}
+@keyframes demo-switch { 0% { opacity:1 } 50% { opacity:0 } }
 </style></head><body><div class="bg"></div><div id="app"></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,GoogleAuthProvider,signInWithPopup} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {initializeFirestore,persistentLocalCache,collection,doc,getDocs,getDoc,setDoc,deleteDoc,updateDoc,query,where,writeBatch,getFirestore,runTransaction} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {initializeFirestore,persistentLocalCache,collection,doc,getDocs,getDoc,setDoc,deleteDoc,updateDoc,query,where,writeBatch,getFirestore,runTransaction,orderBy,limit} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const cfg={apiKey:"AIzaSyA4rP3w3WcTYIDSfUw_py0Sa22EvDli2ao",authDomain:"personal-workout-tracker-ce007.firebaseapp.com",projectId:"personal-workout-tracker-ce007",storageBucket:"personal-workout-tracker-ce007.firebasestorage.app",messagingSenderId:"960475930805",appId:"1:960475930805:web:cde480d99a4b9dd6575efc"};
 const app=initializeApp(cfg),auth=getAuth(app),db=initializeFirestore(app,{localCache:persistentLocalCache()});
@@ -271,14 +282,18 @@ let S={chat:[],aiUrl:'',ex:[],pr:[],act:null,tab:'train',op:{},edit:null,view:nu
 const exOf=id=>S.ex.find(x=>x.id===id),prog=()=>S.pr.find(p=>p.id===S.act)||S.pr[0];
 const el=()=>T.acc+(T.st?Date.now()-T.st:0),pause=()=>{if(T.st){T.acc+=Date.now()-T.st;T.st=null}};
 const fm=ms=>{const s=Math.floor(ms/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
-const fs=s=>s.s!=null?`${s.s} s`:`${s.r} × ${s.kg?s.kg+' kg':'BW'}`;
+const fs=s=>(s.side==='left'?'G · ':s.side==='right'?'D · ':'')+(s.s!=null?`${s.s} s`:`${s.r} × ${s.kg?s.kg+' kg':'BW'}`);
 const fd=d=>new Date(d).toLocaleDateString(LOC(),{day:'numeric',month:'short',year:'numeric'});
 
 async function load(){
- const [a,b,c]=await Promise.all([getDocs(col('exercises')),getDocs(col('programs')),getDoc(doc(db,'user_settings','main'))]);
+ const [a,b,c,recent]=await Promise.all([
+  getDocs(col('exercises')),getDocs(col('programs')),getDoc(doc(db,'user_settings','main')),
+  getDocs(query(col('workouts'),orderBy('date','desc'),limit(8))).catch(()=>null)
+ ]);
+ S.recentWorkouts=recent?.docs.map(d=>d.data())||[];
  S.ex=a.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>x.nameEn.localeCompare(y.nameEn));
  S.pr=b.docs.map(d=>({id:d.id,...d.data()})).sort((x,y)=>(y.order||0)-(x.order||0));
- S.act=c.exists()?c.data().activeProgramId:null;S.aiUrl=c.exists()?c.data().aiUrl||'':'';
+ S.monthly=c.data()?.monthly||{};S.challengeLog=c.data()?.challengeLog||{};S.act=S.monthly[monthKey()]||c.data()?.activeProgramId;S.aiUrl=c.exists()?c.data().aiUrl||'':'';
 }
 async function logs(id){const r=await getDocs(query(col('exercise_logs'),where('exerciseId','==',id)));return r.docs.map(d=>d.data()).sort((x,y)=>y.date.localeCompare(x.date))}
 async function seed(){
@@ -308,7 +323,7 @@ const opts=()=>S.ex.map(e=>`<option value="${e.id}">${esc(e.nameEn)}</option>`).
 const gz=(P,c)=>{const n=P[c].length;return P[c+'G']||(c=='lower'&&n==7?[2,2,1,2]:Array.from({length:Math.ceil(n/2)},(_,i)=>i<Math.floor(n/2)?2:1))};
 const groups=(P,c)=>{let i=0;return gz(P,c).map(k=>{const g=P[c].slice(i,i+k);i+=k;return g})};
 function catCard(P,c){const G=groups(P,c),n=P[c].length,ed=S.edit==c,op=ed||S.op[c];let b=0;
- const hd=`<div class="row program-head"><button class="program-toggle" data-a="tgo" data-c="${c}" aria-expanded="${Boolean(op)}"><span><span class="big">${c=='upper'?'Upper':'Lower'} body</span><span class="s">${n} exercise${n===1?'':'s'} · ${G.length} block${G.length===1?'':'s'}</span></span>${icon('down')}</button><button class="p" data-a="start" data-c="${c}">Start</button></div>`;
+ const hd=`<div class="row program-head"><button class="program-toggle" data-a="tgo" data-c="${c}" aria-expanded="${Boolean(op)}"><span><span class="big">${c=='upper'?'Upper':'Lower'} body</span><span class="s">${n} exercise${n===1?'':'s'} · ${G.length} block${G.length===1?'':'s'}</span></span>${icon('down')}</button><button class="p" data-a="start" data-c="${c}">Start</button></div><button class="express" data-a="start" data-c="${c}" data-express="1">Séance express · 20 min</button>`;
  if(!op)return `<div class="glass card" data-card="${c}">${hd}</div>`;
  const body=G.map((g,gi)=>{const o=b;b+=g.length;return `<div class="grp2" data-g="${gi}">${ed?`<span class="hdl" data-drag="${gi}" data-c="${c}">⠿</span>`:''}<div class="gx ${g.length>1?'ss':''}">${g.map((id,j)=>{const e=exOf(id);return `<div class="nm"><span>${e?esc(e.nameEn):'?'}</span>${ed?`<button class="ic" data-a="rm" data-c="${c}" data-i="${o+j}">✕</button>`:''}</div>`}).join('')}`+
   (ed?(g.length>1?`<button class="ghost" data-a="unl" data-c="${c}" data-g="${gi}">Unlink superset</button>`:G[gi+1]&&G[gi+1].length==1?`<button class="ghost" data-a="lnk" data-c="${c}" data-g="${gi}">Link with next ⛓</button>`:''):'')+`</div></div>`}).join('');
@@ -326,17 +341,20 @@ function sessionSummary(){
    ?'Synchronisation To-do list en attente.':todoMessage;
  return `<div class="glass card"><h2>Séance terminée</h2><p>${count} exercice(s) · ${fm(duration)}</p>${info?`<p class="s" role="status">${esc(info)}</p>`:''}</div>`;
 }
+const monthKey=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;};
 function train(){
  const P=prog();
  if(!P)return head('My Training')+`<div class="glass card"><p>Your library is empty. Load your September–November programs and history to get started.</p><button class="p" data-a="seed">Load my data</button></div>`;
- return head('Training')+(S.summary?sessionSummary():'')+(S.draft?draftCard():'')+`<div class="row program-picker"><select id="ps">${S.pr.map(p=>`<option value="${p.id}" ${p.id===P.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select><details class="mn"><summary aria-label="${S.lang=='fr'?'Options du programme':'Program options'}">${icon('more')}</summary><div class="glass menu"><button data-a="newp">New program</button><button data-a="renp">Rename</button><button data-a="delp">Delete</button></div></details></div>`+catCard(P,'upper')+catCard(P,'lower');
+ const last=S.recentWorkouts?.find(w=>w.programId===P.id&&!w.imported);
+ const next=last?.category==='upper'&&P.lower.length?'lower':P.upper.length?'upper':'lower';
+ return head('Planning du moment')+(S.summary?sessionSummary():'')+(S.draft?draftCard():'')+`<div class="row program-picker"><select id="ps">${S.pr.map(p=>`<option value="${p.id}" ${p.id===P.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select><details class="mn"><summary aria-label="${S.lang=='fr'?'Options du programme':'Program options'}">${icon('more')}</summary><div class="glass menu"><button data-a="newp">New program</button><button data-a="renp">Rename</button><button data-a="delp">Delete</button></div></details></div>`+`<div class="glass card"><h2>${esc(new Date().toLocaleDateString(LOC(),{month:'long',year:'numeric'}))}</h2><p>${esc(P.name)}</p>${P[next].length?`<p class="s">Prochaine séance suggérée</p><p><button class="p" data-a="start" data-c="${next}">${next==='upper'?'Démarrer Upper':'Démarrer Lower'}</button></p>`:''}<button data-a="month-program">${S.monthly?.[monthKey()]===P.id?'Programme du mois enregistré':'Utiliser ce programme pour le mois'}</button></div>`+catCard(P,'upper')+catCard(P,'lower')+`<div class="glass card"><h2>Défi calisthénie</h2><button data-a="challenge" data-level="0">Voir la progression</button></div>`;
 }
 const nz=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),dn=e=>S.lang=='fr'&&e.nameFr?e.nameFr:e.nameEn;
 const exCard=e=>`<div class="glass card exercise-card" data-a="hist" data-id="${e.id}"><div class="row"><b style="flex:1">${esc(e.nameEn)}</b><span class="tag">${e.equipment?'With equipment':'No equipment'}</span></div><div class="s"><span>${esc(e.muscles||'')}</span>${e.type=='time'?'<span> · Timed</span>':''}</div></div>`;
 const exList=()=>{const q=nz(S.q.trim()),fr=S.lang=='fr',L=S.ex.filter(e=>(S.f=='all'||(S.f=='eq')==e.equipment)&&nz([e.nameEn,e.muscles,fr?e.nameFr:'',fr?e.musclesFr:''].join(' ')).includes(q)).sort((a,b)=>nz(dn(a)).localeCompare(nz(dn(b))));
  let c='',h='';L.forEach(e=>{const l=(nz(dn(e))[0]||'#').toUpperCase(),k=/[A-Z]/.test(l)?l:'#';if(k!=c){c=k;h+=`<div class="letter">${k}</div>`}h+=exCard(e)});return h||'<p class="s">No exercise found.</p>'};
 const exTab=()=>head('Exercises')+`<input id="q" placeholder="Search by name or muscle" value="${esc(S.q)}" style="margin-bottom:10px"><div class="row filters">${[['all','All'],['eq','With equipment'],['no','No equipment']].map(([k,l])=>`<button data-a="flt" data-k="${k}" class="${S.f==k?'p':''}">${l}</button>`).join('')}</div>
-<details class="glass card reveal"><summary><span>New exercise</span>${icon('down')}</summary><div style="height:8px"></div><input id="n-en" placeholder="English name"><div style="height:8px"></div><select id="n-t"><option value="reps">Reps (weight optional)</option><option value="time">Time (seconds)</option></select><div style="height:8px"></div><select id="n-e"><option value="1">With equipment</option><option value="0">No equipment</option></select><div style="height:8px"></div><button class="p" data-a="newex">Add exercise</button></details><div id="list">${exList()}</div>`;
+<details class="glass card reveal"><summary><span>New exercise</span>${icon('down')}</summary><div style="height:8px"></div><input id="n-en" placeholder="English name"><div style="height:8px"></div><select id="n-t" aria-label="Type de mesure"><option value="reps">Reps (weight optional)</option><option value="time">Time (seconds)</option></select><label class="s"><input class="inline-check" id="n-side" type="checkbox"> Gauche et droite séparés</label><div style="height:8px"></div><select id="n-e"><option value="1">With equipment</option><option value="0">No equipment</option></select><div style="height:8px"></div><button class="p" data-a="newex">Add exercise</button></details><div id="list">${exList()}</div>`;
 const soon=(t,p)=>head(t)+`<div class="glass card"><p>Coming in ${p}.</p></div>`;
 async function loadSt(quiet=false){try{const[a,b]=await Promise.all([getDocs(col('workouts')),getDocs(col('exercise_logs'))]);S.ws=a.docs.map(d=>d.data());S.lg=b.docs.map(d=>d.data());if(S.tab=='st'&&!S.view)R()}catch(e){if(quiet)throw new Error(S.lang==='fr'?'Impossible de charger les performances. Réessaie.':'Could not load workout history. Try again.');alert('Could not load statistics: '+e.message)}}
 const wk=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x.getTime()};
@@ -364,28 +382,140 @@ function stats(){
  `<div class="glass card"><h2>Progress by exercise</h2><div style="height:10px"></div>${prog}</div>`+
  `<details class="glass card reveal"><summary><span>Export your data</span>${icon('down')}</summary><div class="s" style="margin:4px 0 10px">JSON is a full backup of everything. CSV has one row per set, to open in Numbers or Excel.</div><div class="row"><button class="p" data-a="expj" style="flex:1">Export JSON</button><button data-a="expc" style="flex:1">Export CSV</button></div></details>`}
 const exByName=n=>S.ex.find(e=>e.nameEn.toLowerCase()==String(n).toLowerCase());
-async function ensure(n,nw){const f=exByName(n);if(f)return f.id;const x=(nw||[]).find(y=>String(y.en).toLowerCase()==String(n).toLowerCase())||{en:n},r=doc(col('exercises')),o={nameEn:x.en,nameFr:x.fr||x.en,type:x.type=='time'?'time':'reps',equipment:x.equipment!==false};await setDoc(r,o);S.ex.push({id:r.id,...o});genTips();return r.id}
+function suggestedExercise(name,nw){
+ const match=Array.isArray(nw)?nw.find(e=>e&&String(e.en||'').toLowerCase()===name.toLowerCase()):null;
+ return {nameEn:name,nameFr:match?.fr||name,type:match?.type==='time'?'time':'reps',
+   sided:match?.sided??isSided({nameEn:name,nameFr:match?.fr}),equipment:match?.equipment!==false};
+}
+async function ensure(name,nw){
+ const existing=exByName(name);if(existing)return existing.id;
+ const exercise=suggestedExercise(name,nw),r=doc(col('exercises'));
+ await setDoc(r,exercise);S.ex.push({id:r.id,...exercise});genTips();return r.id;
+}
+function reviewNewExercises(names,suggestions){
+ const selected=new Map(), descriptions=[];
+ for(const raw of names){
+   const name=String(raw).trim();
+   if(!name||exByName(name)||selected.has(name.toLowerCase()))continue;
+   const exercise=suggestedExercise(name,suggestions);
+   const defaultValue=exercise.type==='time'?(exercise.sided?'4':'2'):(exercise.sided?'3':'1');
+   const choice=prompt(name+' · 1 répétitions, 2 durée, 3 répétitions par côté, 4 durée par côté',defaultValue);
+   if(!['1','2','3','4'].includes(choice))return null;
+   selected.set(name.toLowerCase(),true);
+   descriptions.push({en:name,fr:exercise.nameFr,type:['2','4'].includes(choice)?'time':'reps',sided:['3','4'].includes(choice),equipment:exercise.equipment});
+ }
+ return descriptions;
+}
 const aiCtx=()=>{const P=prog(),nm=id=>exOf(id)?.nameEn,ids=P?[...P.upper,...P.lower]:[];
  return JSON.stringify({library:S.ex.map(e=>e.nameEn+(e.type=='time'?' (timed)':'')),activeProgram:P&&{name:P.name,upper:groups(P,'upper').map(g=>g.map(nm)),lower:groups(P,'lower').map(g=>g.map(nm))},
  recent:ids.map(id=>{const L=(S.lg||[]).filter(l=>l.exerciseId==id).sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);return nm(id)&&L.length?{exercise:nm(id),last:L.map(l=>l.date.slice(0,10)+': '+l.sets.map(fs).join(', '))}:null}).filter(Boolean)})};
 const prop=(m,i)=>`<div class="grp"><div class="big">${esc(m.p.name||'Program')}</div>`+['upper','lower'].map(c=>`<div class="s" style="margin-top:6px">${c.toUpperCase()}</div>`+(m.p[c]||[]).map(g=>`<div>${[].concat(g).map(esc).join(' + ')}</div>`).join('')).join('')+`<div class="row" style="margin-top:10px"><button class="p" data-a="okp" data-i="${i}" style="flex:1">Add as new program</button><button data-a="no" data-i="${i}" style="flex:1">Dismiss</button></div></div>`;
 const msg=(m,i)=>`<div class="glass card ${m.r=='user'?'chat-user':'chat-coach'}"><div style="white-space:pre-wrap">${esc(m.t)}</div>${m.p?prop(m,i):''}${m.sw?`<div class="grp"><div class="s">Replace in your active program</div><div class="big">${esc(m.sw.from)} → ${esc(m.sw.to)}</div><div class="row"><button class="p" data-a="oks" data-i="${i}" style="flex:1">Confirm</button><button data-a="no" data-i="${i}" style="flex:1">Dismiss</button></div></div>`:''}</div>`;
-const ai=()=>!S.aiUrl?head('AI Coach')+`<div class="glass card"><p>Paste the address of your Cloudflare Worker to connect the coach. Tracking works without it.</p><input id="aiu" placeholder="https://workout-coach.xxx.workers.dev"><div style="height:8px"></div><button class="p" data-a="aiurl">Save</button></div>`:
- head('AI Coach')+`${S.usage?'<div class="s" style="margin-bottom:6px">AI requests today: '+S.usage.used+' / '+S.usage.limit+'</div>':''}<div class="s" style="margin-bottom:10px">Suggestions are never applied without your confirmation. Only exercise names and recent performances are sent.</div>`+(S.chat.length?'':'<div class="glass card"><div class="s">Try: “Generate an Upper/Lower program for next month”, “Replace lateral raises”, or “Analyse my progress”.</div></div>')+S.chat.map(msg).join('')+(S.busy?'<div class="s">Thinking…</div>':'')+`<div class="glass card">${S.aiError?`<p class="s" role="status">${esc(S.aiError)}</p>`:''}<input id="ai-in" placeholder="Ask your coach…" value="${esc(S.aiRetry||'')}"><div style="height:8px"></div><button class="p" data-a="send" style="width:100%">${S.aiError?'Réessayer':'Send'}</button></div>`;
+const ai=()=>!S.aiUrl?head('AI Coach',S.view?.coach)+`<div class="glass card"><p>Paste the address of your Cloudflare Worker to connect the coach. Tracking works without it.</p><input id="aiu" placeholder="https://workout-coach.xxx.workers.dev"><div style="height:8px"></div><button class="p" data-a="aiurl">Save</button></div>`:
+ head('AI Coach',S.view?.coach)+`${S.usage?'<div class="s" style="margin-bottom:6px">AI requests today: '+S.usage.used+' / '+S.usage.limit+'</div>':''}<div class="s" style="margin-bottom:10px">Suggestions are never applied without your confirmation. The coach receives your message and workout context.</div>`+(S.chat.length?'':'<div class="glass card"><div class="s">Try: “Generate an Upper/Lower program for next month”, “Replace lateral raises”, or “Analyse my progress”.</div></div>')+S.chat.map(msg).join('')+(S.busy?'<div class="s">Thinking…</div>':'')+`<div class="glass card">${S.aiError?`<p class="s" role="status">${esc(S.aiError)}</p>`:''}<input id="ai-in" placeholder="Ask your coach…" value="${esc(S.aiRetry||'')}"><div style="height:8px"></div><button class="p" data-a="send" style="width:100%">${S.aiError?'Réessayer':'Send'}</button></div>`;
+const challengeLevels=[
+ {name:'Pompes au mur',tip:'Pose les mains à hauteur des épaules. Plie les coudes en gardant la tête et le bassin alignés, puis repousse le mur.', poses:[
+  [110,53,92,68,70,83,43,122,88,84,66,100],
+  [123,49,108,66,82,82,43,122,102,87,66,100]
+ ]},
+ {name:'Pompes inclinées',tip:'Utilise un support stable. Garde le corps gainé et rapproche la poitrine du support avant de repousser.', poses:[
+  [112,47,94,63,70,80,40,120,105,82,103,103],
+  [115,70,99,81,72,93,40,120,87,96,103,103]
+ ]},
+ {name:'Pompes au sol',tip:'Place les mains sous les épaules. Descends avec le corps aligné, puis pousse le sol pour remonter.', poses:[
+  [120,58,102,72,70,91,36,117,104,96,102,120],
+  [121,92,103,101,70,106,36,117,85,113,102,120]
+ ]}
+];
+function challengeFigure(level){
+ const figure=level.poses.map(([hx,hy,sx,sy,px,py,fx,fy,ex,ey,wx,wy],index)=>`<g class="demo-pose demo-pose-${index}">
+   <circle cx="${hx}" cy="${hy}" r="8" fill="none"/><path d="M${sx} ${sy} L${hx-5} ${hy+7} M${sx} ${sy} L${px} ${py} L${fx} ${fy} M${sx} ${sy} L${ex} ${ey} L${wx} ${wy}"/>
+ </g>`).join('');
+ return `<svg class="exercise-demo" viewBox="0 0 170 140" role="img" aria-label="Illustration alternant la position haute et la position basse">
+   <path d="M20 121H151" opacity=".3"/>
+   ${level===challengeLevels[0]?'<path d="M66 90v31" opacity=".3"/>':level===challengeLevels[1]?'<path d="M102 121v-17h39" opacity=".3"/>':''}${figure}</svg>`;
+}
+function challengeView(){
+ const i=S.view.challenge,level=challengeLevels[i], rows=S.challengeLog?.[i]||[];
+ return head('Défi calisthénie',1)+`<div class="row filters">${challengeLevels.map((l,n)=>`<button data-a="challenge" data-level="${n}" class="${i===n?'p':''}">${n+1}. ${l.name}</button>`).join('')}</div>
+  <div class="glass card"><h2>${level.name}</h2>${challengeFigure(level)}<p>${level.tip}</p>
+  <label class="s">Répétitions réalisées<input id="challenge-reps" type="number" min="1" max="500" inputmode="numeric"></label>
+  <button class="p" data-a="challenge-save">Enregistrer</button></div><div class="glass card"><h2>Progression</h2>
+  ${rows.length?'<p class="s">Dernière tentative · '+rows.at(-1).reps+' répétitions</p>':''}${chart(rows.map(x=>x.reps))}</div>`;
+}
 const tabs=()=>S.tab=='train'?train():S.tab=='ex'?exTab():S.tab=='st'?stats():ai();
-const sessionBlocks=()=>groups(S.pr.find(p=>p.id===W.pid),W.cat);
+const isSided=e=>e?.sided??/side plank|planche latérale|gainage latéral/i.test([e?.nameEn,e?.nameFr].join(' '));
+const blockSteps=ids=>ids.flatMap(id=>isSided(exOf(id))?[{id,side:'left'},{id,side:'right'}]:[{id}]);
+const sessionBlocks=()=>W.plan||groups(S.pr.find(p=>p.id===W.pid),W.cat);
+function expressPlan(blocks){
+  let spent=0;
+  return blocks.filter((ids,i)=>{
+    const work=blockSteps(ids).length*2*45+2*S.rest;
+    if(i&&spent+work>1200)return false;
+    spent+=work;return true;
+  });
+}
+function exerciseFields(e){
+  return e.type==='time'?[['s','Secondes']]:[['r','Répétitions'],['kg','Charge (kg)']];
+}
+function seriesEntry(e,v,elapsed=0){
+  if(e.type==='time'){
+    const seconds=Number(v.s||Math.floor(elapsed/1000));
+    return Number.isInteger(seconds)&&seconds>0?{s:seconds}:null;
+  }
+  const r=Number(v.r),kg=Number(v.kg||0);
+  return Number.isInteger(r)&&r>0&&Number.isFinite(kg)&&kg>=0?{r,kg}:null;
+}
+function upcoming(g,blocks){
+  const count=Object.keys(W.completed||{}).length;
+  return `<details class="glass card reveal"><summary>Plan et progression · ${count}/${blocks.length} blocs</summary>
+    <progress max="${blocks.length}" value="${count}" aria-label="Blocs terminés"></progress>
+    ${blocks.slice(g.block).map((ids,index)=>ids.map(id=>{
+      const e=exOf(id),last=W.preview?.[id]?.at(-1);
+      return e?`<div class="row item"><button data-a="session-preview" data-id="${esc(id)}">${esc(dn(e))}</button>
+        <span class="s" data-upcoming="${esc(id)}">${last?esc(fs(last)):index?'—':'Bloc actuel'}</span></div>`:'';
+    }).join('')).join('')}</details>`;
+}
+function priorEditor(){
+ const last=W.lastSeries;
+ if(!last||!exOf(last.id))return '';
+ return `<details class="glass card reveal"><summary>Modifier la série précédente</summary>
+   <p class="s">${esc(dn(exOf(last.id)))} · ${esc(fs(last.entry))}</p>
+   <div class="row guided-inputs">${exerciseFields(exOf(last.id)).map(([key,label])=>`<label class="s">${label}<input type="number" step="${key==='kg'?'any':'1'}" data-correction="${key}" value="${last.entry[key]??''}"></label>`).join('')}</div>
+   <button data-a="correct-series">Enregistrer la correction</button></details>`;
+}
+async function correctSeries(){
+ const workout=W,last=workout.lastSeries;
+ const values=Object.fromEntries([...document.querySelectorAll('[data-correction]')].map(i=>[i.dataset.correction,i.value]));
+ const entry=seriesEntry(exOf(last.id),values);
+ if(!entry)return alert('Vérifie les valeurs de la série.');
+ if(last.entry.side)entry.side=last.entry.side;
+ const sets=workout.guided?.block===last.block?workout.guided.entries[last.id]:workout.completed[last.block]?.[last.id];
+ if(!sets?.[last.index]||workout.correcting)return;
+ workout.correcting=true;
+ try{
+   if(workout.guided?.block!==last.block&&!workout.test){
+     if(!navigator.onLine)return alert('Reconnecte-toi pour enregistrer la correction.');
+     const revised=sets.map((x,i)=>i===last.index?entry:x);
+     await updateDoc(doc(db,'exercise_logs',`${workout.workoutId}-${last.block}-${last.id}`),{sets:revised,duration:revised.reduce((sum,x)=>sum+(x.s||0),0)});
+   }
+   sets[last.index]=entry;last.entry=entry;if(W===workout)R();
+ }catch{alert('La correction n’a pas pu être enregistrée.');}
+ finally{workout.correcting=false;}
+}
+
 const moveTo=(block,rest=false)=>{
   const ids=sessionBlocks()[block];
   if(!ids?.length){S.view={ses:1};RT=null;R();scrollTo(0,0);return;}
-  const g=W.guided={block,round:0,step:0,rounds:3,entries:{},values:{},last:{}};
+  const g=W.guided={block,round:0,step:0,rounds:W.express?2:3,steps:blockSteps(ids),entries:{},values:{},last:W.preview||{}};
   S.view={guided:1};T={acc:0,st:null};
   if(rest)startRest();
   R();scrollTo(0,0);
   ids.forEach(async id=>{
     try{
       const last=(await logs(id))[0];if(W?.guided!==g)return;
-      g.last[id]=last?.sets||[];
-      if(!S.view?.guided||ids[g.step]!==id)return;
+      g.last[id]=last?.sets||[];if(W.preview)W.preview[id]=g.last[id];
+      if(!S.view?.guided||(g.steps?.[g.step]?.id||ids[g.step])!==id)return;
       const previous=previousSeries(g,id);
       document.querySelectorAll('[data-guided]').forEach(input=>{
         const key=input.dataset.guided;
@@ -401,44 +531,36 @@ const moveTo=(block,rest=false)=>{
 };
 const startRest=()=>{RT={end:Date.now()+S.rest*1000};};
 function previousSeries(g,id){
-  const sets=g.last[id];
+  const side=g.steps?.[g.step]?.side;
+  const raw=g.last[id];
+  const sets=side&&raw?.some(x=>x.side)?raw.filter(x=>x.side===side):raw;
   return sets?.[g.round]??sets?.at(-1);
 }
 function guidedView(){
-  const g=W.guided,blocks=sessionBlocks(),ids=blocks[g.block],id=ids[g.step],e=exOf(id);
+  const g=W.guided,blocks=sessionBlocks(),ids=blocks[g.block],steps=g.steps||ids.map(id=>({id})),{id,side}=steps[g.step],e=exOf(id);
   const timed=e.type==='time',previous=previousSeries(g,id),value=g.values;
-  const fields=timed?[['s','Secondes']]:[['r','Répétitions'],['kg','Charge (kg)']];
-  const next=ids[g.step+1]|| (g.round+1<g.rounds?ids[0]:blocks[g.block+1]?.[0]);
+  const fields=exerciseFields(e);
+  const next=steps[g.step+1]?.id|| (g.round+1<g.rounds?ids[0]:blocks[g.block+1]?.[0]);
   return head(esc(dn(e)),1)+topBar()+`<div class="glass card guided-card">
     <div class="s">Bloc ${g.block+1}/${blocks.length} · ${ids.length>1?'Tour':'Série'} ${g.round+1}/${g.rounds}${ids.length>1?` · Exercice ${g.step+1}/${ids.length}`:''}</div>
-    <h2>${esc(dn(e))}</h2>
+    <h2>${esc(dn(e))}${side?side==='left'?' · Gauche':' · Droite':''}</h2>
     <p class="s" id="guided-previous" ${previous?'':'hidden'}>${previous?'Dernière séance · '+esc(fs(previous)):''}</p>
     <div class="row guided-inputs">${fields.map(([key,label])=>`<label><span class="s">${label}</span><input data-guided="${key}" type="number" min="0" step="${key==='kg'?'any':'1'}" inputmode="${key==='kg'?'decimal':'numeric'}" value="${esc(value[key]??previous?.[key]??'')}"></label>`).join('')}</div>
     ${timed?`<p class="tm" id="tm">${fm(el())}</p><button data-a="tgl">${T.st?'Arrêter le chrono':T.acc?'Reprendre le chrono':'Démarrer le chrono'}</button>`:''}
     ${tipsHtml(e)}
     <p class="s">${next?'Ensuite · '+esc(dn(exOf(next))):'Dernière étape de la séance'}</p>
+    <details class="reveal"><summary>Ressenti (facultatif)</summary>
+      <label class="s">Note personnelle<textarea id="exercise-feeling" maxlength="600" rows="3">${esc(g.notes?.[id]||'')}</textarea></label>
+      <button data-a="coach-feeling" data-id="${esc(id)}">En parler au Coach</button>
+    </details>
     <details class="reveal"><summary>Options du bloc</summary>
       <label class="s">Nombre de ${ids.length>1?'tours':'séries'}<input type="number" min="${g.round+1}" max="30" value="${g.rounds}" id="guided-rounds"></label>
       <button data-a="undo-series">Annuler la dernière série saisie</button>
     </details></div>
-    <div class="glass row session-actions"><button data-a="guided-rest">Pause</button><button class="p" data-a="next-series">Terminer la série</button></div>`;
+    ${priorEditor()}${upcoming(g,blocks)}<div class="glass row session-actions"><button data-a="guided-rest">Pause</button><button class="p" data-a="next-series">Terminer la série</button>${W.express?'<button data-a="fin">Terminer l’express</button>':''}</div>`;
 }
-async function nextSeries(){
-  const workout=W,g=W.guided,id=sessionBlocks()[g.block][g.step],e=exOf(id);
-  if(g.saving)return;
-  const v={...previousSeries(g,id),...g.values},seconds=Number(v.s||Math.floor(el()/1000));
-  if(e.type==='time'?!Number.isInteger(seconds)||seconds<=0:!Number.isInteger(+v.r)||+v.r<=0||!Number.isFinite(+(v.kg||0))||+(v.kg||0)<0){
-    alert('Saisis une durée ou un nombre de répétitions valide.');return;
-  }
-  const entry=e.type==='time'?{s:seconds}:{r:+v.r,kg:+v.kg||0};
-  const ids=sessionBlocks()[g.block];
-  (g.entries[id]??=[]).push(entry);
-  if(g.step+1<ids.length){g.step++;g.values={};T={acc:0,st:null};R();return;}
-  if(g.round+1<g.rounds){g.round++;g.step=0;g.values={};T={acc:0,st:null};startRest();R();scrollTo(0,0);return;}
-  if(!workout.test&&!navigator.onLine){alert('Reconnecte-toi pour enregistrer le bloc. Ta saisie est conservée.');g.entries[id].pop();return;}
-  g.saving=true;
-  try{
-    if(!workout.test){
+async function saveGuidedBlock(workout,g,ids){
+  if(workout.test)return;
       const ref=workout.workoutId?doc(col('workouts'),workout.workoutId):doc(col('workouts'));
       workout.workoutId=ref.id;
       const date=new Date().toISOString(),batch=writeBatch(db);
@@ -447,27 +569,47 @@ async function nextSeries(){
       if(!workout.made)values.date=date;
       batch.set(ref,values,{merge:true});
       for(const [exerciseId,sets] of Object.entries(g.entries)){
+        if(!sets.length)continue;
         batch.set(doc(db,'exercise_logs',`${ref.id}-${g.block}-${exerciseId}`),
-          {exerciseId,workoutId:ref.id,date,sets,duration:sets.reduce((total,set)=>total+(set.s||0),0),superset:ids.length>1});
+          {exerciseId,workoutId:ref.id,date,sets,duration:sets.reduce((total,set)=>total+(set.s||0),0),...(g.notes?.[exerciseId]?.trim()?{feeling:g.notes[exerciseId].trim()}:{}),superset:ids.length>1});
       }
       await batch.commit();workout.made=true;
-    }
+}
+async function nextSeries(){
+  const workout=W,g=W.guided,ids=sessionBlocks()[g.block],steps=g.steps||ids.map(id=>({id}));
+  const {id,side}=steps[g.step], e=exOf(id);
+  if(g.saving||workout.correcting)return;
+  if(workout.express&&Date.now()-workout.t0>=1200000)return A.fin();
+  const v={...previousSeries(g,id),...g.values};
+  if(e.type==='time'&&!Object.hasOwn(g.values,'s')&&el()>=1000)v.s=Math.floor(el()/1000);
+  const entry=seriesEntry(e,v,el());
+  if(!entry)return alert('Saisis une durée ou un nombre de répétitions valide.');
+  if(side)entry.side=side;
+  const previousLast=workout.lastSeries,sets=g.entries[id]??=[];
+  workout.lastSeries={id,block:g.block,index:sets.length,entry};
+  sets.push(entry);
+  if(g.step+1<steps.length){g.step++;g.values={};T={acc:0,st:null};R();scrollTo(0,0);return;}
+  if(g.round+1<g.rounds){g.round++;g.step=0;g.values={};T={acc:0,st:null};startRest();R();scrollTo(0,0);return;}
+  if(!workout.test&&!navigator.onLine){alert('Reconnecte-toi pour enregistrer le bloc. Ta saisie est conservée.');g.entries[id].pop();workout.lastSeries=previousLast;return;}
+  g.saving=true;
+  try{
+    await saveGuidedBlock(workout,g,ids);
     if(W!==workout)return;
     for(const exerciseId of ids)workout.done[exerciseId]=1;
-    workout.guided=null;
+    (workout.completed??={})[g.block]=g.entries;workout.guided=null;
     moveTo(g.block+1,true);
-  }catch{g.entries[id].pop();alert('Impossible d’enregistrer ce bloc. Vérifie ta connexion et réessaie.');}
+  }catch{g.entries[id].pop();workout.lastSeries=previousLast;alert('Impossible d’enregistrer ce bloc. Vérifie ta connexion et réessaie.');}
   finally{g.saving=false;}
 }
 function undoSeries(){
-  const g=W.guided,ids=sessionBlocks()[g.block];
+  const g=W.guided,ids=g.steps?.map(step=>step.id)||sessionBlocks()[g.block];
   if(g.saving||(!g.step&&!g.round))return;
   if(!g.step){g.round--;g.step=ids.length;}
   g.step--;
-  g.values=g.entries[ids[g.step]].pop();
+  g.values=g.entries[ids[g.step]].pop();W.lastSeries=null;
   RT=null;T={acc:0,st:null};R();
 }
-const ses=()=>{const P=S.pr.find(p=>p.id===W.pid);return head(W.cat=='upper'?'Upper body':'Lower body',1)+topBar()+groups(P,W.cat).map((g,gi)=>{const dn=g.every(id=>W.done[id]);return `<div class="glass card ${dn?'dn':''}" data-a="guided-open" data-block="${gi}">${g.length>1?'<div class="s">Superset '+(gi+1)+'</div>':''}${g.map(id=>`<div class="big">${esc(exOf(id).nameEn)}</div>`).join('')}<div class="s">${dn?'✓ Done':'Tap to log'}</div></div>`}).join('')+`<button class="p" data-a="fin" style="width:100%">Finish workout</button>`};
+const ses=()=>{const P=S.pr.find(p=>p.id===W.pid);return head(W.cat=='upper'?'Upper body':'Lower body',1)+topBar()+sessionBlocks().map((g,gi)=>{const dn=g.every(id=>W.done[id]);return `<div class="glass card ${dn?'dn':''}" data-a="guided-open" data-block="${gi}">${g.length>1?'<div class="s">Superset '+(gi+1)+'</div>':''}${g.map(id=>`<div class="big">${esc(exOf(id).nameEn)}</div>`).join('')}<div class="s">${dn?'✓ Done':'Tap to log'}</div></div>`}).join('')+priorEditor()+`<button class="p" data-a="fin" style="width:100%">Finish workout</button>`};
 function exView(){const ids=S.view.ex;
  return head(ids.length>1?'Superset':esc(exOf(ids[0]).nameEn),1)+topBar()+`<div class="glass card"><div class="tm" id="tm">${fm(el())}</div><div class="row"><button class="p" data-a="tgl" style="flex:1">${T.st?'Pause':T.acc?'Resume':'Start'}</button><button data-a="stp" style="flex:1">Stop</button></div></div>`+ids.map(id=>{const e=exOf(id),t=e.type=='time',L=S.last[id];
  return `<div class="glass card"><div class="big">${esc(e.nameEn)}</div>${tipsHtml(e)}<div class="s">${L===undefined?'Loading…':L?'Last time ('+fd(L.date)+'): '+L.sets.map(fs).join(' · '):'No previous record.'}</div><div class="set hd ${t?'t':''}"><span>Set</span>${t?'<span>Seconds</span>':'<span>Reps</span><span>Kg</span>'}<span></span></div>`+
@@ -479,15 +621,15 @@ function hist(){const e=exOf(S.view.hist),t=e.type=='time',L=S.h,hw=L.some(l=>l.
  const xy=pts.map((v,i)=>[12+i*276/Math.max(1,pts.length-1),60-(mx==mn?25:(v-mn)/(mx-mn)*45)]);
  const used=S.pr.filter(p=>p.upper.includes(e.id)||p.lower.includes(e.id)).map(p=>esc(p.name)).join(', ');
  const sd=d=>new Date(d).toLocaleDateString(LOC(),{day:'numeric',month:'short'});
- return head(esc(e.nameEn),1)+`<p class="s" style="margin-top:-8px"><button data-a="ren" data-id="${e.id}">Rename</button></p>${tipsHtml(e,1)}<div class="glass card"><div class="row" style="text-align:center"><div style="flex:1"><div class="big">${L.length}</div><div class="s">Sessions</div></div><div style="flex:1"><div class="big">${L.length?mx+' '+u:'–'}</div><div class="s">Best</div></div><div style="flex:1"><div class="big">${L.length?sd(L[0].date):'–'}</div><div class="s">Last</div></div></div>`+
+ return head(esc(e.nameEn),1)+`<div class="glass card"><p>${t?'Durée':'Répétitions'} · ${isSided(e)?'Gauche et droite':'Passage simple'}</p><button data-a="exercise-type" data-id="${esc(e.id)}">Modifier le type de mesure</button></div><p class="s" style="margin-top:-8px"><button data-a="ren" data-id="${e.id}">Rename</button></p>${tipsHtml(e,1)}<div class="glass card"><div class="row" style="text-align:center"><div style="flex:1"><div class="big">${L.length}</div><div class="s">Sessions</div></div><div style="flex:1"><div class="big">${L.length?mx+' '+u:'–'}</div><div class="s">Best</div></div><div style="flex:1"><div class="big">${L.length?sd(L[0].date):'–'}</div><div class="s">Last</div></div></div>`+
  (pts.length>1?`<div class="s" style="margin-top:12px">Top ${t?'time':hw?'weight':'reps'} per session</div><svg viewBox="0 0 300 70" class="chart"><polyline fill="none" stroke="var(--chart)" stroke-width="2" points="${xy.map(q=>q.join(',')).join(' ')}"/>${xy.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="3.5" fill="var(--chart)"/>`).join('')}</svg>`:'<div class="s" style="margin-top:12px">Log at least 2 sessions to see a chart.</div>')+
- `<div class="s">Used in: ${used||'no program'}</div></div><div class="glass card">`+(L.map(l=>`<div class="item"><b>${fd(l.date)}</b>${l.imported?' <span class="tag">imported</span>':''}<div class="ch">${l.sets.map(x=>`<span class="tag">${fs(x)}</span>`).join('')}</div><div class="s">${hw?'Volume: '+l.sets.reduce((a,x)=>a+x.r*x.kg,0)+' kg':''}${l.duration?' · Time: '+fm(l.duration*1000):''}</div></div>`).join('')||'<p class="s">No history yet.</p>')+`</div>`}
+ `<div class="s">Used in: ${used||'no program'}</div></div><div class="glass card">`+(L.map(l=>`<div class="item"><b>${fd(l.date)}</b>${l.imported?' <span class="tag">imported</span>':''}<div class="ch">${l.sets.map(x=>`<span class="tag">${fs(x)}</span>`).join('')}</div>${l.feeling?`<p class="s">Ressenti · ${esc(l.feeling)}</p>`:''}<div class="s">${hw?'Volume: '+l.sets.reduce((a,x)=>a+x.r*x.kg,0)+' kg':''}${l.duration?' · Time: '+fm(l.duration*1000):''}</div></div>`).join('')||'<p class="s">No history yet.</p>')+`</div>`}
 const nav=()=>`<nav class="glass">${[['train','My Training'],['ex','Exercises'],['st','Statistics'],['ai','AI Coach']].map(([k,l])=>{
  const current=S.tab==k&&!S.view;
  return `<button data-a="tab" data-t="${k}" ${current?'class="on" aria-current="page"':''}>${icon(k)}<span>${l}</span></button>`
 }).join('')}</nav>`;
 function R(){const a=$('#app');saveDraft();if(!S.u){a.innerHTML=login();tr();return}
- const v=S.view;const active=v&&(v.guided||v.ex||v.ses);a.innerHTML=`<main${active?' class="session-view"':''}>${!v?tabs():v.guided?guidedView():v.ex?exView():v.hist?hist():ses()}</main>`+(active?'':nav())+(S.cfg?sheet():'');tr()}
+ const v=S.view;const active=v&&(v.guided||v.ex||v.ses||v.returnTo?.guided);a.innerHTML=`<main${active?' class="session-view"':''}>${!v?tabs():v.guided?guidedView():v.ex?exView():v.hist?hist():v.coach?ai():v.challenge!=null?challengeView():ses()}</main>`+(active?'':nav())+(S.cfg?sheet():'');tr()}
 
 /* ---------- Actions ---------- */
 const saveP=(P,c)=>updateDoc(doc(db,'programs',P.id),{[c]:P[c],[c+'G']:gz(P,c)}).catch(e=>alert(e.message));
@@ -530,7 +672,7 @@ const sheet=()=>`<div data-a="cog" class="sheet-backdrop"></div><div class="glas
     <p class="s">Essaie le parcours sans enregistrer de séance.</p>
     ${prog()?`<div class="row filters"><button data-a="start" data-c="upper" data-test="1">Tester Upper</button><button data-a="start" data-c="lower" data-test="1">Tester Lower</button></div>`:''}
     </div>${todoSettings()}</div>`;
-const FR={'My Training':'Mon entraînement','Training':'Entraînement','Exercises':'Exercices','Statistics':'Statistiques','AI Coach':'Coach IA','Settings':'Réglages','Language':'Langue','Theme':'Thème','Dark':'Sombre','Light':'Clair','Sign in to your account.':'Connecte-toi à ton compte.','Email':'E-mail','Password':'Mot de passe','Sign in':'Se connecter','Sign out':'Se déconnecter','New program':'Nouveau programme','Rename':'Renommer','Delete':'Supprimer','Upper body':'Haut du corps','Lower body':'Bas du corps','UPPER':'HAUT','LOWER':'BAS','Start':'Démarrer','Edit':'Modifier','Done':'Terminé','Add':'Ajouter','Add an exercise…':'Ajouter un exercice…','Unlink superset':'Délier le superset','Link with next ⛓':'Lier avec le suivant ⛓','Pause':'Pause','Resume':'Reprendre','Save superset':'Enregistrer le superset','Save exercise':'Enregistrer l’exercice','Add set':'Ajouter une série','Set':'Série','Seconds':'Secondes','Superset':'Superset','Loading…':'Chargement…','No previous record.':'Aucune performance précédente.','Tap to log':'Touche pour saisir','✓ Done':'✓ Fait','Finish workout':'Terminer la séance','Your library is empty. Load your September–November programs and history to get started.':'Ta bibliothèque est vide. Charge tes programmes et ton historique de septembre à novembre pour commencer.','Load my data':'Charger mes données','30 days':'30 jours','3 months':'3 mois','6 months':'6 mois','1 year':'1 an','All':'Tout','This week':'Cette semaine','This month':'Ce mois-ci','Per week':'Par semaine','Regularity':'Régularité','Progress by exercise':'Progression par exercice','Log a workout to see your progress.':'Enregistre une séance pour voir ta progression.','Best time':'Meilleur temps','Best weight':'Meilleur poids','Best reps':'Meilleures reps','Est. 1RM':'1RM estimé','Log at least 2 sessions in this period to see a chart.':'Enregistre au moins 2 séances sur la période pour voir un graphique.','Log at least 2 sessions to see a chart.':'Enregistre au moins 2 séances pour voir un graphique.','Export your data':'Exporter tes données','JSON is a full backup of everything. CSV has one row per set, to open in Numbers or Excel.':'Le JSON est une sauvegarde complète. Le CSV a une ligne par série, à ouvrir dans Numbers ou Excel.','Export JSON':'Exporter en JSON','Export CSV':'Exporter en CSV','Sessions':'Séances','Best':'Record','Last':'Dernière','No history yet.':'Pas encore d’historique.','imported':'importé','Search exercises':'Rechercher un exercice','With equipment':'Avec matériel','No equipment':'Sans matériel','New exercise':'Nouvel exercice','Reps (weight optional)':'Reps (poids facultatif)','Time (seconds)':'Temps (secondes)','English name':'Nom en anglais','Add exercise':'Ajouter l’exercice','No exercise found.':'Aucun exercice trouvé.','· Timed':'· Chrono','How to':'Comment faire','Tips are being prepared…':'Les conseils sont en préparation…','ⓘ Tips & demo':'ⓘ Conseils et démo','AI-generated: double-check the technique.':'Généré par l’IA : vérifie la technique.','▶ Demo video':'▶ Vidéo de démo','Edit tips':'Modifier les conseils','Paste the address of your Cloudflare Worker to connect the coach. Tracking works without it.':'Colle l’adresse de ton Worker Cloudflare pour connecter le coach. Le suivi marche sans.','Save':'Enregistrer','Suggestions are never applied without your confirmation. Only exercise names and recent performances are sent.':'Aucune suggestion n’est appliquée sans ta confirmation. Seuls les noms d’exercices et les performances récentes sont envoyés.','Try: “Generate an Upper/Lower program for next month”, “Replace lateral raises”, or “Analyse my progress”.':'Essaie : « Génère un programme Upper/Lower pour le mois prochain », « Remplace les élévations latérales » ou « Analyse ma progression ».','Thinking…':'Réflexion…','Ask your coach…':'Pose une question à ton coach…','Send':'Envoyer','Add as new program':'Ajouter comme nouveau programme','Dismiss':'Ignorer','Confirm':'Confirmer','Search by name or muscle':'Rechercher par nom ou muscle','Workout':'Séance','Rest':'Repos','Skip':'Passer','Rest timer':'Chrono de repos','Off':'Désactivé','Workout in progress':'Séance en cours','Resume workout':'Reprendre la séance','Discard':'Abandonner','Discard this workout in progress?':'Abandonner la séance en cours ?','Replace in your active program':'Remplacer dans ton programme actif','⚠ The free AI quota is used up for now. Try again later.':'⚠ Le quota gratuit de l’IA est épuisé pour le moment. Réessaie plus tard.',
+const FR={'My Training':'Mon entraînement','Training':'Entraînement','Exercises':'Exercices','Statistics':'Statistiques','AI Coach':'Coach IA','Settings':'Réglages','Language':'Langue','Theme':'Thème','Dark':'Sombre','Light':'Clair','Sign in to your account.':'Connecte-toi à ton compte.','Email':'E-mail','Password':'Mot de passe','Sign in':'Se connecter','Sign out':'Se déconnecter','New program':'Nouveau programme','Rename':'Renommer','Delete':'Supprimer','Upper body':'Haut du corps','Lower body':'Bas du corps','UPPER':'HAUT','LOWER':'BAS','Start':'Démarrer','Edit':'Modifier','Done':'Terminé','Add':'Ajouter','Add an exercise…':'Ajouter un exercice…','Unlink superset':'Délier le superset','Link with next ⛓':'Lier avec le suivant ⛓','Pause':'Pause','Resume':'Reprendre','Save superset':'Enregistrer le superset','Save exercise':'Enregistrer l’exercice','Add set':'Ajouter une série','Set':'Série','Seconds':'Secondes','Superset':'Superset','Loading…':'Chargement…','No previous record.':'Aucune performance précédente.','Tap to log':'Touche pour saisir','✓ Done':'✓ Fait','Finish workout':'Terminer la séance','Your library is empty. Load your September–November programs and history to get started.':'Ta bibliothèque est vide. Charge tes programmes et ton historique de septembre à novembre pour commencer.','Load my data':'Charger mes données','30 days':'30 jours','3 months':'3 mois','6 months':'6 mois','1 year':'1 an','All':'Tout','This week':'Cette semaine','This month':'Ce mois-ci','Per week':'Par semaine','Regularity':'Régularité','Progress by exercise':'Progression par exercice','Log a workout to see your progress.':'Enregistre une séance pour voir ta progression.','Best time':'Meilleur temps','Best weight':'Meilleur poids','Best reps':'Meilleures reps','Est. 1RM':'1RM estimé','Log at least 2 sessions in this period to see a chart.':'Enregistre au moins 2 séances sur la période pour voir un graphique.','Log at least 2 sessions to see a chart.':'Enregistre au moins 2 séances pour voir un graphique.','Export your data':'Exporter tes données','JSON is a full backup of everything. CSV has one row per set, to open in Numbers or Excel.':'Le JSON est une sauvegarde complète. Le CSV a une ligne par série, à ouvrir dans Numbers ou Excel.','Export JSON':'Exporter en JSON','Export CSV':'Exporter en CSV','Sessions':'Séances','Best':'Record','Last':'Dernière','No history yet.':'Pas encore d’historique.','imported':'importé','Search exercises':'Rechercher un exercice','With equipment':'Avec matériel','No equipment':'Sans matériel','New exercise':'Nouvel exercice','Reps (weight optional)':'Reps (poids facultatif)','Time (seconds)':'Temps (secondes)','English name':'Nom en anglais','Add exercise':'Ajouter l’exercice','No exercise found.':'Aucun exercice trouvé.','· Timed':'· Chrono','How to':'Comment faire','Tips are being prepared…':'Les conseils sont en préparation…','ⓘ Tips & demo':'ⓘ Conseils et démo','AI-generated: double-check the technique.':'Généré par l’IA : vérifie la technique.','▶ Demo video':'▶ Vidéo de démo','Edit tips':'Modifier les conseils','Paste the address of your Cloudflare Worker to connect the coach. Tracking works without it.':'Colle l’adresse de ton Worker Cloudflare pour connecter le coach. Le suivi marche sans.','Save':'Enregistrer','Suggestions are never applied without your confirmation. The coach receives your message and workout context.':'Aucune suggestion n’est appliquée sans ta confirmation. Le Coach reçoit ton message et le contexte d’entraînement.','Try: “Generate an Upper/Lower program for next month”, “Replace lateral raises”, or “Analyse my progress”.':'Essaie : « Génère un programme Upper/Lower pour le mois prochain », « Remplace les élévations latérales » ou « Analyse ma progression ».','Thinking…':'Réflexion…','Ask your coach…':'Pose une question à ton coach…','Send':'Envoyer','Add as new program':'Ajouter comme nouveau programme','Dismiss':'Ignorer','Confirm':'Confirmer','Search by name or muscle':'Rechercher par nom ou muscle','Workout':'Séance','Rest':'Repos','Skip':'Passer','Rest timer':'Chrono de repos','Off':'Désactivé','Workout in progress':'Séance en cours','Resume workout':'Reprendre la séance','Discard':'Abandonner','Discard this workout in progress?':'Abandonner la séance en cours ?','Replace in your active program':'Remplacer dans ton programme actif','⚠ The free AI quota is used up for now. Try again later.':'⚠ Le quota gratuit de l’IA est épuisé pour le moment. Réessaie plus tard.',
 'Add at least one set.':'Ajoute au moins une série.','Enter an English name.':'Saisis un nom en anglais.','Enter the full https:// address.':'Saisis l’adresse complète en https://.','Exercise not found in your library.':'Exercice introuvable dans ta bibliothèque.','That exercise is not in the active program.':'Cet exercice n’est pas dans le programme actif.','This exercise already exists.':'Cet exercice existe déjà.','This name already exists.':'Ce nom existe déjà.','You need at least one program.':'Il faut au moins un programme.','Leave this workout? Saved exercises are kept.':'Quitter cette séance ? Les exercices enregistrés sont conservés.','Remove this exercise from the program? Your history is kept.':'Retirer cet exercice du programme ? Ton historique est conservé.','Name of the new program':'Nom du nouveau programme','New name':'Nouveau nom','Your tips, separated by |':'Tes conseils, séparés par |'};
 const RX=[[/^AI requests today: (\d+) \/ (\d+)$/,'Requêtes IA aujourd’hui : $1 / $2'],[/^⚠ Daily AI limit reached \((\d+)\/(\d+)\)\. It resets tomorrow\.$/,'⚠ Limite quotidienne de l’IA atteinte ($1/$2). Elle repart demain.'],
 [/^· (\d+) saved$/,'· $1 enregistré(s)'],
@@ -551,7 +693,7 @@ const _a=window.alert.bind(window),_c=window.confirm.bind(window),_p=window.prom
 window.alert=m=>_a(T2(m));window.confirm=m=>_c(T2(m));window.prompt=(m,d)=>_p(T2(m),d);
 /* ---------- Brouillon de séance ---------- */
 const DK='wt_draft',delDraft=()=>{try{localStorage.removeItem(DK)}catch(e){}};
-function saveDraft(){try{if(W&&!W.test)localStorage.setItem(DK,JSON.stringify({W:{...W,ref:null,workoutId:W.workoutId||W.ref?.id||null},v:S.view?.guided?{guided:1}:S.view?.ex?{ex:S.view.ex}:{ses:1},rt:RT,sets:S.sets,T:{acc:T.acc,st:T.st},dirty:S.dirty,uid:S.u&&S.u.uid,t:Date.now()}));else if(!W&&!S.draft&&S.u)delDraft()}catch(e){}}
+function saveDraft(){try{if(W&&!W.test)localStorage.setItem(DK,JSON.stringify({W:{...W,ref:null,workoutId:W.workoutId||W.ref?.id||null},v:(S.view?.guided||S.view?.returnTo?.guided)?{guided:1}:S.view?.ex?{ex:S.view.ex}:{ses:1},rt:RT,sets:S.sets,T:{acc:T.acc,st:T.st},dirty:S.dirty,uid:S.u&&S.u.uid,t:Date.now()}));else if(!W&&!S.draft&&S.u)delDraft()}catch(e){}}
 const draftCard=()=>{const d=S.draft;return `<div class="glass card"><h2>Workout in progress</h2><div class="s"><span>${d.W.cat=='upper'?'Upper body':'Lower body'}</span><span> · ${Object.keys(d.W.done||{}).length} saved</span></div><div style="height:10px"></div><div class="row"><button class="p" data-a="resume" style="flex:1">Resume workout</button><button data-a="disc" style="flex:1">Discard</button></div></div>`};
 addEventListener('input',()=>setTimeout(saveDraft,0));
 addEventListener('visibilitychange',()=>{if(document.hidden)saveDraft()});addEventListener('pagehide',saveDraft);
@@ -713,7 +855,7 @@ const savedRest=Number(LS('wt_rest'));
 S.rest=validRest(savedRest)?savedRest:90;
 const unlock=()=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}};
 const beep=()=>{try{unlock();const o=AC.createOscillator(),g=AC.createGain();o.connect(g);g.connect(AC.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(AC.currentTime+.4);navigator.vibrate&&navigator.vibrate(200)}catch(e){}};
-const topBar=()=>`<div class="session-clock"><span>${W.test?'Mode test · ':''}Temps de séance</span><strong id="gt">${fm(Date.now()-(W.t0||Date.now()))}</strong></div>`+(RT?`<div class="glass card"><div class="row"><div style="flex:1"><div class="s">Rest</div><div class="tm" id="rt">${fm(Math.max(0,RT.end-Date.now())+999)}</div></div><button data-a="rt15">+15 s</button><button data-a="rtx">Skip</button></div></div>`:'');
+const topBar=()=>`<div class="session-clock"><span>${W.test?'Mode test · ':''}Temps de séance${W.express?`<br><small>Express · <span id="express-time">${fm(Math.max(0,1200000-(Date.now()-W.t0)))}</span> restantes</small>`:''}</span><strong id="gt">${fm(Date.now()-(W.t0||Date.now()))}</strong></div>`+(RT?`<div class="glass card"><div class="row"><div style="flex:1"><div class="s">Rest</div><div class="tm" id="rt">${fm(Math.max(0,RT.end-Date.now())+999)}</div></div><button data-a="rt15">+15 s</button><button data-a="rtx">Skip</button></div></div>`:'');
 async function loadUsage(){if(!S.aiUrl||S.usg)return;S.usg=1;try{const tok=await auth.currentUser.getIdToken(),r=await fetch(S.aiUrl,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({mode:'usage'})});if(r.ok){const d=await r.json();if(d.usage){S.usage=d.usage;if(S.tab=='ai'&&!S.view)R()}}}catch(e){}S.usg=0}
 const A={
  login:()=>signInWithEmailAndPassword(auth,$('#em').value,$('#pw').value).catch(e=>$('#er').textContent='Sign-in failed ('+e.code+')'),
@@ -729,7 +871,7 @@ const A={
  ok:d=>{unlock();const i=+d.i,a=S.sets[d.x][i];a.ok=!a.ok;S.dirty=1;
   if(a.ok&&S.rest&&S.view.ex.every(id=>S.sets[id][i]?S.sets[id][i].ok:true))RT={end:Date.now()+S.rest*1000};R()},
  rt15:()=>{if(RT){RT.end+=15000;RT.b=0;R()}},rtx:()=>{RT=null;R()},
- resume:()=>{const d=S.draft;S.draft=null;W=d.W;S.sets=d.sets||{};T=d.T||{acc:0,st:null};S.dirty=d.dirty||0;S.last={};S.tab='train';const v=S.view=d.v;RT=d.rt||null;if(W.guided)W.guided.saving=false;R();
+ resume:()=>{const d=S.draft;S.draft=null;W=d.W;W.correcting=false;S.sets=d.sets||{};T=d.T||{acc:0,st:null};S.dirty=d.dirty||0;S.last={};S.tab='train';const v=S.view=d.v;RT=d.rt||null;if(W.guided)W.guided.saving=false;R();
   if(v.ex)v.ex.forEach(async id=>{const L=(await logs(id))[0];if(S.view!==v)return;S.last[id]=L||null;R()})},
  disc:()=>{if(!confirm('Discard this workout in progress?'))return;S.draft=null;delDraft();R()},
  demo:d=>window.open('https://www.youtube.com/results?search_query='+encodeURIComponent(exOf(d.id).nameEn+' exercise how to'),'_blank','noopener'),
@@ -750,12 +892,59 @@ const A={
  start:d=>{
   if(S.draft){alert('Reprends ou abandonne d’abord la séance en cours.');return;}
   W={cat:d.c,pid:prog().id,done:{},ref:null,made:false,t0:Date.now(),test:d.test==='1'};
+  if(d.express==='1'){W.express=true;W.plan=expressPlan(sessionBlocks());}
+  W.preview={};
+  const workout=W, ids=[...new Set(sessionBlocks().flat())];
   S.cfg=false;S.summary='';RT=null;moveTo(0);
+  ids.filter(id=>!sessionBlocks()[0]?.includes(id)).forEach(async id=>{
+    try{const last=(await logs(id))[0];if(W===workout){
+      workout.preview[id]=last?.sets||[];
+      const series=workout.preview[id].at(-1);
+      if(series)document.querySelectorAll(`[data-upcoming="${CSS.escape(id)}"]`).forEach(el=>{el.textContent=fs(series);});
+    }}catch{}
+  });
  },
  'guided-open':d=>{const block=+d.block;if(W.guided?.block===block){S.view={guided:1};R();}else if(!W.guided||confirm('Changer de bloc et abandonner la saisie en cours ?'))moveTo(block);},
  'guided-rest':()=>{pause();startRest();R();},
  'next-series':nextSeries,
  'undo-series':undoSeries,
+ 'correct-series':correctSeries,
+ challenge:d=>{S.view={challenge:Number(d.level)};R();scrollTo(0,0);},
+ 'challenge-save':async()=>{
+  const level=S.view.challenge,reps=$('#challenge-reps').valueAsNumber;
+  if(S.challengeSaving||!Number.isInteger(reps)||reps<1||reps>500)return;
+  S.challengeSaving=true;
+  const records={...S.challengeLog,[level]:[...(S.challengeLog?.[level]||[]),{date:new Date().toISOString(),reps}].slice(-60)};
+  try{await setDoc(doc(db,'user_settings','main'),{challengeLog:records},{merge:true});S.challengeLog=records;R();}
+  catch{alert('Impossible d’enregistrer la tentative.');}
+  finally{S.challengeSaving=false;}
+ },
+ 'month-program':async()=>{
+  const P=prog();if(!P)return;
+  const monthly={...S.monthly,[monthKey()]:P.id};
+  try{await setDoc(doc(db,'user_settings','main'),{monthly},{merge:true});S.monthly=monthly;R();}
+  catch{alert('Impossible d’enregistrer le programme du mois.');}
+ },
+ 'exercise-type':async d=>{
+  const e=exOf(d.id);if(!e)return;
+  const input=prompt('Type : 1 = répétitions, 2 = durée, 3 = répétitions par côté, 4 = durée par côté',e.type==='time'?(isSided(e)?'4':'2'):(isSided(e)?'3':'1'));
+  if(!['1','2','3','4'].includes(input))return;
+  const fields={type:['2','4'].includes(input)?'time':'reps',sided:['3','4'].includes(input)};
+  try{await updateDoc(doc(db,'exercises',e.id),fields);Object.assign(e,fields);R();}
+  catch{alert('Impossible de modifier l’exercice.');}
+ },
+ 'session-preview':async d=>{
+  const workout=W,back=S.view;
+  try{const history=await logs(d.id);if(W!==workout||S.view!==back)return;S.h=history;S.view={hist:d.id,returnTo:back};R();scrollTo(0,0);}
+  catch{alert('Impossible de charger la fiche.');}
+ },
+ 'coach-feeling':d=>{
+  const note=W.guided.notes?.[d.id]?.trim();
+  if(!note)return alert('Écris ton ressenti avant de l’envoyer au Coach.');
+  S.aiRetry='Mon ressenti sur '+dn(exOf(d.id))+' : '+note;
+  S.view={coach:true,returnTo:S.view};R();
+ },
+
  open:d=>{const ids=d.ids.split(',');S.last={};S.sets={};S.dirty=0;ids.forEach(id=>S.sets[id]=[exOf(id).type=='time'?{s:''}:{r:'',kg:''}]);T={acc:0,st:null};const v=S.view={ex:ids};R();
   ids.forEach(async id=>{const L=(await logs(id))[0];if(S.view!==v)return;S.last[id]=L||null;if(L&&!S.dirty)S.sets[id]=L.sets.map(s=>({...s}));if(!S.dirty)R()})},
  addset:d=>{S.dirty=1;const a=S.sets[d.x],l=a[a.length-1];a.push(l?{...l}:{r:'',kg:''});R()},
@@ -789,28 +978,38 @@ const A={
   catch(e){S.chat.pop();S.aiError='⚠ '+(S.lang==='fr'?trs(e.message,{}):e.message);S.aiRetry=t;}
   S.busy=0;R();scrollTo(0,document.body.scrollHeight)},
  no:d=>{const m=S.chat[+d.i];m.p=null;m.sw=null;R()},
- okp:async d=>{const m=S.chat[+d.i],p=m.p,u=[],l=[],ug=[],lg=[];for(const[c,L,G]of[['upper',u,ug],['lower',l,lg]])for(const g of p[c]||[]){const gg=[].concat(g);for(const n of gg)L.push(await ensure(n,m.nw));G.push(gg.length)}
+ okp:async d=>{const m=S.chat[+d.i],p=m.p,u=[],l=[],ug=[],lg=[];const reviewed=reviewNewExercises([...(p.upper||[]),...(p.lower||[])].flat(),m.nw);if(!reviewed)return;for(const[c,L,G]of[['upper',u,ug],['lower',l,lg]])for(const g of p[c]||[]){const gg=[].concat(g);for(const n of gg)L.push(await ensure(n,reviewed));G.push(gg.length)}
   await mk((p.name||'AI program').trim(),u,l,ug,lg);m.p=null;S.tab='train';S.view=null;R()},
- oks:async d=>{const m=S.chat[+d.i],w=m.sw,P=prog(),f=exByName(w.from);if(!f)return alert('Exercise not found in your library.');const id=await ensure(w.to,m.nw);let ok=0;
+ oks:async d=>{const m=S.chat[+d.i],w=m.sw,P=prog(),f=exByName(w.from);if(!f)return alert('Exercise not found in your library.');const reviewed=reviewNewExercises([w.to],m.nw);if(!reviewed)return;const id=await ensure(w.to,reviewed);let ok=0;
   for(const c of['upper','lower']){const i=P[c].indexOf(f.id);if(i>=0){P[c][i]=id;await saveP(P,c);ok=1}}
   if(!ok)return alert('That exercise is not in the active program.');m.sw=null;R()},
- fin:()=>{
-  if(W.guided?.saving)return;
-  const count=Object.keys(W.done).length;
-  if(W.guided&&!confirm('Terminer la séance sans enregistrer le bloc en cours ?'))return;
-  if(!W.test)queueTodoWorkout(W);
+ fin:async()=>{
+  const workout=W,g=workout.guided;
+  if(g?.saving||workout.correcting)return;
+  if(g&&workout.express&&Object.values(g.entries).some(sets=>sets.length)){
+    if(!workout.test&&!navigator.onLine)return alert('Reconnecte-toi pour enregistrer les séries déjà validées.');
+    g.saving=true;
+    try{
+      await saveGuidedBlock(workout,g,sessionBlocks()[g.block]);
+      for(const [id,sets] of Object.entries(g.entries))if(sets.length)workout.done[id]=1;
+    }catch{alert('Impossible d’enregistrer les séries déjà validées.');return;}
+    finally{g.saving=false;}
+    if(W!==workout)return;
+  }else if(g&&!workout.express&&!confirm('Terminer la séance sans enregistrer le bloc en cours ?'))return;
+  const count=Object.keys(workout.done).length;
+  if(!W.test){queueTodoWorkout(W);if(W.made)S.recentWorkouts=[{programId:W.pid,category:W.cat},...(S.recentWorkouts||[])];}
   S.summary={count,duration:Date.now()-W.t0,test:W.test};
   W=null;RT=null;S.view=null;S.tab='train';R();
  },
- back:()=>{const v=S.view;if(v.guided&&W.guided?.saving)return;if(v.ex||v.guided)S.view={ses:1};else if(v.hist)S.view=null;else{if(!confirm('Leave this workout? Saved exercises are kept.'))return;W=null;RT=null;S.view=null}R()},
+ back:()=>{const v=S.view;if(v.returnTo){S.view=v.returnTo;R();return;}if(v.challenge!=null){S.view=null;R();return;}if(v.guided&&(W.guided?.saving||W.correcting))return;if(v.ex||v.guided)S.view={ses:1};else if(v.hist)S.view=null;else{if(!confirm('Leave this workout? Saved exercises are kept.'))return;W=null;RT=null;S.view=null}R()},
  hist:async d=>{S.h=await logs(d.id);S.view={hist:d.id};R()},
  flt:d=>{S.f=d.k;R()},
  newex:async()=>{const en=$('#n-en').value.trim();if(!en)return alert('Enter an English name.');
   if(S.ex.some(e=>e.nameEn.toLowerCase()==en.toLowerCase()))return alert('This exercise already exists.');
-  await setDoc(doc(col('exercises')),{nameEn:en,nameFr:en,type:$('#n-t').value,equipment:$('#n-e').value=='1'});await load();R();genTips()}
+  await setDoc(doc(col('exercises')),{nameEn:en,nameFr:en,type:$('#n-t').value,sided:$('#n-side').checked,equipment:$('#n-e').value=='1'});await load();R();genTips()}
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset)});
-document.addEventListener('input',e=>{const d=e.target.dataset;if(d.guided&&W?.guided){W.guided.values[d.guided]=e.target.value;}if(d.f){S.dirty=1;S.sets[d.x][+d.i][d.f]=e.target.value}if(e.target.id=='q'){S.q=e.target.value;$('#list').innerHTML=exList();tr()}});
+document.addEventListener('input',e=>{const d=e.target.dataset;if(e.target.id==='exercise-feeling'&&W?.guided){const g=W.guided,id=g.steps?.[g.step]?.id||sessionBlocks()[g.block][g.step];(g.notes??={})[id]=e.target.value;}if(d.guided&&W?.guided){W.guided.values[d.guided]=e.target.value;}if(d.f){S.dirty=1;S.sets[d.x][+d.i][d.f]=e.target.value}if(e.target.id=='q'){S.q=e.target.value;$('#list').innerHTML=exList();tr()}});
 document.addEventListener('change',e=>{
  if(e.target.id==='rest-duration'){
   const seconds=e.target.valueAsNumber;
@@ -831,6 +1030,11 @@ addEventListener('touchstart',e=>{const t=e.touches[0];SW=e.touches.length==1&&t
 addEventListener('touchend',e=>{if(!SW)return;const t=e.changedTouches[0],dx=t.clientX-SW.x,dy=t.clientY-SW.y,ok=Date.now()-SW.t<700&&Math.abs(dx)>70&&Math.abs(dy)<Math.abs(dx)*.5;SW=null;if(!ok||S.view||S.cfg||S.edit)return;
  const i=TABS.indexOf(S.tab)+(dx<0?1:-1);if(i>=0&&i<TABS.length)A.tab({t:TABS[i]})},{passive:true});
 setInterval(()=>{const t=$('#tm');if(t)t.textContent=fm(el());const g=$('#gt');if(g&&W)g.textContent=fm(Date.now()-(W.t0||Date.now()));
+ const limit=$('#express-time');if(limit&&W){
+  const remaining=Math.max(0,1200000-(Date.now()-W.t0));
+  limit.textContent=fm(remaining);
+  if(!remaining){const next=$('[data-a="next-series"]');if(next)next.textContent='Enregistrer et terminer';}
+ }
  if(RT){const r=$('#rt'),rem=RT.end-Date.now();if(rem>0){if(r)r.textContent=fm(rem+999)}else if(!RT.b){RT.b=1;RT.hide=Date.now()+4000;beep();if(r)r.textContent='00:00'}else if(Date.now()>RT.hide){RT=null;R()}}},300);
 onAuthStateChanged(auth,async u=>{S.u=u;if(u){try{await load()}catch(e){alert('Could not load data: '+e.message)}
   if(!W&&!S.draft)try{const d=JSON.parse(localStorage.getItem(DK)||'null');if(d&&d.uid==u.uid&&Date.now()-d.t<432e5&&S.pr.some(p=>p.id==d.W.pid)&&(!d.v.ex||d.v.ex.every(id=>exOf(id))))S.draft=d;else delDraft()}catch(e){delDraft()}}R();if(u){genTips();void syncTodo();}});
