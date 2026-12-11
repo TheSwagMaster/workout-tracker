@@ -117,7 +117,9 @@ nav button.on { background:var(--field); color:var(--accent); border-color:var(-
   margin:10px 0 6px; padding:3px 10px; border-radius:8px;
   font-weight:700; color:var(--accent); background:var(--raised);
 }
-.exercise-card .tag { flex:none; max-width:45%; }
+.exercise-variant { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center; gap:8px; width:100%; min-height:48px; text-align:left; background:transparent; border:0; }
+details .exercise-variant { border-top:1px solid var(--line); border-radius:0; }
+.family-card { padding-block:8px; }
 .mn { position:relative; z-index:3; flex:none; }
 .mn summary {
   display:grid; place-items:center; list-style:none; width:var(--touch); height:var(--touch);
@@ -363,7 +365,7 @@ async function load(){
 async function logs(id){const r=await getDocs(query(col('exercise_logs'),where('exerciseId','==',id)));return r.docs.map(d=>d.data()).sort((x,y)=>y.date.localeCompare(x.date))}
 async function seed(){
  const b=writeBatch(db),ids={},tt={};
- X.split('\n').forEach(l=>{const[k,en,fr,t,e]=l.split('|'),r=doc(col('exercises'));ids[k]=r.id;tt[k]=t=='t';b.set(r,{nameEn:en,nameFr:fr,type:t=='t'?'time':'reps',equipment:e=='1'})});
+ X.split('\n').forEach(l=>{const[k,en,fr,t,e]=l.split('|'),r=doc(col('exercises'));ids[k]=r.id;tt[k]=t=='t';const exercise={id:r.id,nameEn:en,nameFr:fr};b.set(r,{nameEn:en,nameFr:fr,type:t=='t'?'time':'reps',equipment:e=='1',familyId:exerciseFamily(exercise)})});
  const pr=PR.map(([n,u,l],i)=>{const r=doc(col('programs'));b.set(r,{name:n,order:i+1,upper:u.split(',').map(k=>ids[k]),lower:l.split(',').map(k=>ids[k])});return r.id});
  H.forEach(([d,c,s,p])=>{const w=doc(col('workouts')),dt=d+'T18:00:00';b.set(w,{date:dt,programId:pr[p],category:c,imported:true});
   s.split(';').forEach(x=>{const[k,v,kg]=x.split(':');b.set(doc(col('exercise_logs')),{exerciseId:ids[k],workoutId:w.id,date:dt,imported:true,duration:null,sets:v.split(',').map(n=>tt[k]?{s:+n}:{r:+n,kg:+kg})})})});
@@ -449,11 +451,126 @@ function train(){
    </aside></div>`;
 }
 const nz=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),dn=e=>S.lang=='fr'&&e.nameFr?e.nameFr:e.nameEn;
-const exCard=e=>`<div class="glass card exercise-card" data-a="hist" data-id="${e.id}"><div class="row"><b style="flex:1">${esc(e.nameEn)}</b><span class="tag">${e.equipment?'With equipment':'No equipment'}</span></div><div class="s"><span>${esc(e.muscles||'')}</span>${e.type=='time'?'<span> · Timed</span>':''}</div></div>`;
-const exList=()=>{const q=nz(S.q.trim()),fr=S.lang=='fr',L=S.ex.filter(e=>(S.f=='all'||(S.f=='eq')==e.equipment)&&nz([e.nameEn,e.muscles,fr?e.nameFr:'',fr?e.musclesFr:''].join(' ')).includes(q)).sort((a,b)=>nz(dn(a)).localeCompare(nz(dn(b))));
- let c='',h='';L.forEach(e=>{const l=(nz(dn(e))[0]||'#').toUpperCase(),k=/[A-Z]/.test(l)?l:'#';if(k!=c){c=k;h+=`<div class="letter">${k}</div>`}h+=exCard(e)});return h||'<p class="s">No exercise found.</p>'};
+const familyDefinitions=[
+ ['push-up','Pompes','Push-ups','pu spu dpu fepu dia',['Pushup','Floor push-up','Pompes au sol','Pompes tempo','Pompes pause','Pompes pause 3s','Tempo push-up','Paused push-up','Diamond push-up']],
+ ['pull-up','Tractions','Pull-ups','npu chin wpu',['Pull-up','Pull-ups','Tractions','Traction pronation','Assisted pull-up','Tractions assistées']],
+ ['shoulder-press','Développé épaules','Shoulder press','dsp arn'],
+ ['one-arm-row','Rowing à un bras','One-arm row','owr owp'],
+ ['bent-over-row','Rowing penché','Bent-over row','bor bpr'],
+ ['biceps-curl','Curl biceps','Biceps curl','bc ham cc rc bpc'],
+ ['triceps-extension','Extension triceps','Triceps extension','te oth'],
+ ['plank','Gainage ventral','Front plank','plank dp sts',['Planche','Gainage ventral','Front plank']],
+ ['leg-raise','Relevés de jambes et de genoux','Leg and knee raises','hlr llr hkr'],
+ ['squat','Squat','Squat','gs gsp fsq bpsq',['Squat','Bodyweight squat','Squat au poids du corps','Goblet squat tempo','Squat gobelet tempo']],
+ ['hip-thrust','Hip thrust','Hip thrust','ht htp slht slhb',['Hip thrust','Hip thrust bilatéral']],
+ ['split-squat','Fentes statiques','Split squat','bss',['Split squat','Fente statique']],
+ ['lunge','Fentes avant et arrière','Lunges','wl rl'],
+ ['romanian-deadlift','Soulevé de terre roumain et unilatéral','Romanian and single-leg deadlift','rdl rdlt sldl bpsl'],
+ ['calf-raise','Extensions des mollets','Calf raises','cr slcr slcs scr']
+];
+const familyTitles=new Map();
+const familyNames=new Map();
+const exerciseNameKey=name=>nz(name).replace(/[^a-z0-9]+/g,' ').trim();
+const seedNames=new Map(X.split('\n').map(line=>{const [key,en,fr]=line.split('|');return [key,[en,fr]];}));
+for(const [id,fr,en,keys,aliases=[]] of familyDefinitions){
+ familyTitles.set(id,{fr,en});
+ for(const name of [...keys.split(' ').flatMap(key=>seedNames.get(key)),...aliases])familyNames.set(exerciseNameKey(name),id);
+}
+function exerciseFamily(e){
+ if(e.familyId)return e.familyId;
+ for(const name of [e.nameEn,e.nameFr]){
+  const key=exerciseNameKey(name);
+  const family=familyNames.get(key)||familyNames.get(key.replace(/ (?:slow tempo|tempo lent|pause \d+ ?s|\d+ ?s pause|tempo \d+ ?s)$/,''));
+  if(family)return family;
+ }
+ return 'exercise:'+e.id;
+}
+function familyTitle(id,members=[]){
+ const names=familyTitles.get(id);
+ if(names)return names[S.lang==='fr'?'fr':'en'];
+ const anchor=id.startsWith('exercise:')?exOf(id.slice(9)):null;
+ return anchor?dn(anchor):members.length?dn(members[0]):id;
+}
+function exerciseFamilies(exercises=S.ex){
+ const grouped=new Map();
+ for(const e of exercises){
+  const id=exerciseFamily(e),members=grouped.get(id)||[];
+  members.push(e);grouped.set(id,members);
+ }
+ return [...grouped].map(([id,members])=>({id,members,title:familyTitle(id,members)}))
+  .sort((a,b)=>a.title.localeCompare(b.title,LOC()));
+}
+const textLabel=(fr,en)=>S.lang==='fr'?fr:en;
+function familyOptions(selected,ownId){
+ const first=ownId?textLabel('Mouvement indépendant','Independent movement'):textLabel('Attribuer automatiquement si reconnu','Match automatically when recognized');
+ return `<option value="${ownId?esc(ownId):''}">${first}</option>`+exerciseFamilies().filter(f=>f.id!==ownId).map(f=>
+  `<option value="${esc(f.id)}" ${selected===f.id?'selected':''}>${esc(f.title)}</option>`).join('');
+}
+function exerciseListItem(e){
+ return `<button class="exercise-variant" data-a="hist" data-id="${esc(e.id)}"><span>${esc(dn(e))}</span><small class="tag">${e.type==='time'?'Timed':e.equipment?'With equipment':'No equipment'}</small>${icon('next')}</button>`;
+}
+function exList(){
+ const q=exerciseNameKey(S.q);
+ const families=exerciseFamilies().map(f=>({...f,members:f.members.filter(e=>
+  (S.f==='all'||(S.f==='eq')===Boolean(e.equipment))&&
+  (!q||exerciseNameKey([f.title,familyTitles.get(f.id)?.en,familyTitles.get(f.id)?.fr,e.nameEn,e.nameFr,e.muscles,e.musclesFr].join(' ')).includes(q))
+ )})).filter(f=>f.members.length);
+ return families.map(f=>f.members.length===1
+  ?`<section class="glass card family-card">${exerciseListItem(f.members[0])}</section>`
+  :`<details class="glass card reveal family-card" ${q?'open':''}><summary><span><strong>${esc(f.title)}</strong><small>${f.members.length} variants</small></span>${icon('down')}</summary>${f.members.map(exerciseListItem).join('')}</details>`).join('')
+  ||'<p class="s">No exercise found.</p>';
+}
+function familyReview(){
+ const pending=S.ex.filter(e=>!e.familyId);
+ const assigned=pending.filter(e=>!exerciseFamily(e).startsWith('exercise:'));
+ const grouped=exerciseFamilies(assigned);
+ return `<details class="glass card reveal" data-family-review><summary><span>${textLabel('Organisation des familles','Organize families')}</span>${icon('down')}</summary>
+  ${S.familyMessage?`<p role="status">${esc(S.familyMessage)}</p>`:''}
+  ${pending.length?`<p class="s">${pending.length} ${textLabel('exercices à enregistrer. Les variantes et leurs performances restent distinctes.','exercises to save. Variants and their performance records remain separate.')}</p>
+   ${grouped.map(f=>`<div class="item"><strong>${esc(f.title)}</strong><div class="s">${f.members.map(e=>esc(dn(e))).join(' · ')}</div></div>`).join('')}
+   ${pending.length-assigned.length?`<p class="s">${pending.length-assigned.length} ${textLabel('exercices restent indépendants. Tu peux modifier leur famille depuis leur fiche.','exercises remain independent. You can change their family from their exercise sheet.')}</p>`:''}
+   <p class="s">${textLabel('Avant l’enregistrement, tu peux exporter une sauvegarde JSON.','You can export a JSON backup before saving.')}</p>
+   <div class="row filters"><button data-a="expj">Export JSON</button><button class="p" data-a="save-families" ${S.familySaving?'disabled':''}>${textLabel('Enregistrer les familles','Save families')}</button></div>`
+   :`<p class="s">${textLabel('Toutes les familles sont enregistrées.','All families are saved.')}</p>`}</details>`;
+}
 const exTab=()=>head('Exercises')+`<input id="q" placeholder="Search by name or muscle" value="${esc(S.q)}" style="margin-bottom:10px"><div class="row filters">${[['all','All'],['eq','With equipment'],['no','No equipment']].map(([k,l])=>`<button data-a="flt" data-k="${k}" class="${S.f==k?'p':''}">${l}</button>`).join('')}</div>
-<details class="glass card reveal"><summary><span>New exercise</span>${icon('down')}</summary><div style="height:8px"></div><input id="n-en" placeholder="English name"><div style="height:8px"></div><select id="n-t" aria-label="Type de mesure"><option value="reps">Reps (weight optional)</option><option value="time">Time (seconds)</option></select><label class="s"><input class="inline-check" id="n-side" type="checkbox"> Gauche et droite séparés</label><div style="height:8px"></div><select id="n-e"><option value="1">With equipment</option><option value="0">No equipment</option></select><div style="height:8px"></div><button class="p" data-a="newex">Add exercise</button></details><div id="list">${exList()}</div>`;
+<details class="glass card reveal"><summary><span>New exercise</span>${icon('down')}</summary><div style="height:8px"></div><input id="n-en" placeholder="English name"><div style="height:8px"></div><select id="n-t" aria-label="Type de mesure"><option value="reps">Reps (weight optional)</option><option value="time">Time (seconds)</option></select><label class="s"><input class="inline-check" id="n-side" type="checkbox"> Gauche et droite séparés</label><div style="height:8px"></div><select id="n-e" aria-label="Equipment"><option value="1">With equipment</option><option value="0">No equipment</option></select><label class="s">${textLabel('Famille de mouvements','Movement family')}<select id="n-family">${familyOptions()}</select></label><div style="height:8px"></div><button class="p" data-a="newex">Add exercise</button></details>`+
+ familyReview()+`<div id="list">${exList()}</div>`;
+async function saveExerciseFamilies(){
+ if(!S.u||S.familySaving)return;
+ const ids=S.ex.filter(e=>!e.familyId).map(e=>e.id);
+ if(!ids.length)return;
+ S.familySaving=true;S.familyMessage='';
+ const button=$('[data-a="save-families"]');if(button)button.disabled=true;
+ let saved=0;
+ try{
+  for(let offset=0;offset<ids.length;offset+=100){
+   const refs=ids.slice(offset,offset+100).map(id=>doc(db,'exercises',id));
+   const changes=await runTransaction(db,async tx=>{
+    const docs=await Promise.all(refs.map(ref=>tx.get(ref)));
+    const assignments=[];
+    for(const item of docs){
+     if(!item.exists())continue;
+     const e={id:item.id,...item.data()};
+     const familyId=exerciseFamily(e);
+     if(!e.familyId)tx.update(item.ref,{familyId});
+     assignments.push({id:e.id,familyId,changed:!e.familyId});
+    }
+    return assignments;
+   });
+   for(const {id,familyId,changed} of changes){
+    const exercise=exOf(id);if(exercise)exercise.familyId=familyId;
+    if(changed)saved++;
+   }
+  }
+  S.familyMessage=textLabel('Familles enregistrées','Families saved')+` · ${saved}`;
+ }catch{
+  S.familyMessage=textLabel('Enregistrement interrompu. Tu peux relancer l’opération.','Saving stopped. You can retry.')+` (${saved})`;
+ }finally{
+  S.familySaving=false;R();
+  const review=$('[data-family-review]');if(review)review.open=true;
+ }
+}
 const soon=(t,p)=>head(t)+`<div class="glass card"><p>Coming in ${p}.</p></div>`;
 async function loadSt(quiet=false){try{const[a,b]=await Promise.all([getDocs(col('workouts')),getDocs(col('exercise_logs'))]);S.ws=a.docs.map(d=>d.data());S.lg=b.docs.map(d=>d.data());if(S.tab=='st'&&!S.view)R()}catch(e){if(quiet)throw new Error(S.lang==='fr'?'Impossible de charger les performances. Réessaie.':'Could not load workout history. Try again.');alert('Could not load statistics: '+e.message)}}
 const wk=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x.getTime()};
@@ -489,6 +606,7 @@ function suggestedExercise(name,nw){
 async function ensure(name,nw){
  const existing=exByName(name);if(existing)return existing.id;
  const exercise=suggestedExercise(name,nw),r=doc(col('exercises'));
+ exercise.familyId=exerciseFamily({id:r.id,...exercise});
  await setDoc(r,exercise);S.ex.push({id:r.id,...exercise});genTips();return r.id;
 }
 function reviewNewExercises(names,suggestions){
@@ -775,7 +893,14 @@ function hist(){const e=exOf(S.view.hist),t=e.type=='time',L=S.h,hw=L.some(l=>l.
  const xy=pts.map((v,i)=>[12+i*276/Math.max(1,pts.length-1),60-(mx==mn?25:(v-mn)/(mx-mn)*45)]);
  const used=S.pr.filter(p=>p.upper.includes(e.id)||p.lower.includes(e.id)).map(p=>esc(p.name)).join(', ');
  const sd=d=>new Date(d).toLocaleDateString(LOC(),{day:'numeric',month:'short'});
- return head(esc(e.nameEn),1)+`<div class="glass card"><p>${t?'Durée':'Répétitions'} · ${isSided(e)?'Gauche et droite':'Passage simple'}</p><button data-a="exercise-type" data-id="${esc(e.id)}">Modifier le type de mesure</button></div><p class="s" style="margin-top:-8px"><button data-a="ren" data-id="${e.id}">Rename</button></p>${tipsHtml(e,1)}<div class="glass card"><div class="row" style="text-align:center"><div style="flex:1"><div class="big">${L.length}</div><div class="s">Sessions</div></div><div style="flex:1"><div class="big">${L.length?mx+' '+u:'–'}</div><div class="s">Best</div></div><div style="flex:1"><div class="big">${L.length?sd(L[0].date):'–'}</div><div class="s">Last</div></div></div>`+
+ const id=exerciseFamily(e),family=exerciseFamilies().find(f=>f.id===id);
+ const siblings=family.members.filter(other=>other.id!==e.id);
+ const familyPanel=`<section class="glass card"><h2>${esc(family.title)}</h2>
+  ${siblings.length?`<details class="reveal"><summary>${textLabel('Autres variantes','Other variants')}${icon('down')}</summary>${siblings.map(exerciseListItem).join('')}</details>`:''}
+  <details class="reveal"><summary>${textLabel('Changer de famille','Change family')}${icon('down')}</summary>
+  <div class="row"><select id="exercise-family" aria-label="${textLabel('Famille de mouvements','Movement family')}">${familyOptions(id,'exercise:'+e.id)}</select>
+  <button data-a="exercise-family" data-id="${esc(e.id)}">${textLabel('Enregistrer','Save')}</button></div></details></section>`;
+ return head(esc(dn(e)),1)+familyPanel+`<div class="glass card"><p>${t?'Durée':'Répétitions'} · ${isSided(e)?'Gauche et droite':'Passage simple'}</p><button data-a="exercise-type" data-id="${esc(e.id)}">Modifier le type de mesure</button></div><p class="s" style="margin-top:-8px"><button data-a="ren" data-id="${e.id}">Rename</button></p>${tipsHtml(e,1)}<div class="glass card"><div class="row" style="text-align:center"><div style="flex:1"><div class="big">${L.length}</div><div class="s">Sessions</div></div><div style="flex:1"><div class="big">${L.length?mx+' '+u:'–'}</div><div class="s">Best</div></div><div style="flex:1"><div class="big">${L.length?sd(L[0].date):'–'}</div><div class="s">Last</div></div></div>`+
  (pts.length>1?`<div class="s" style="margin-top:12px">Top ${t?'time':hw?'weight':'reps'} per session</div><svg viewBox="0 0 300 70" class="chart"><polyline fill="none" stroke="var(--chart)" stroke-width="2" points="${xy.map(q=>q.join(',')).join(' ')}"/>${xy.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="3.5" fill="var(--chart)"/>`).join('')}</svg>`:'<div class="s" style="margin-top:12px">Log at least 2 sessions to see a chart.</div>')+
  `<div class="s">Used in: ${used||'no program'}</div></div><div class="glass card">`+(L.map(l=>`<div class="item"><b>${fd(l.date)}</b>${l.imported?' <span class="tag">imported</span>':''}<div class="ch">${l.sets.map(x=>`<span class="tag">${fs(x)}</span>`).join('')}</div>${l.feeling?`<p class="s">Ressenti · ${esc(l.feeling)}</p>`:''}<div class="s">${hw?'Volume: '+l.sets.reduce((a,x)=>a+x.r*x.kg,0)+' kg':''}${l.duration?' · Time: '+fm(l.duration*1000):''}</div></div>`).join('')||'<p class="s">No history yet.</p>')+`</div>`}
 const nav=()=>`<nav class="glass" aria-label="Workout Tracker"><strong class="desktop-only brand">${icon('train')} Workout Tracker</strong>${[['train','Training'],['ex','Exercises'],['st',S.lang==='fr'?'Stats':'Statistics'],['ai','AI Coach']].map(([k,l])=>{
@@ -826,9 +951,9 @@ const sheet=()=>`<div data-a="cog" class="sheet-backdrop"></div><div class="glas
     <p class="s">Essaie le parcours sans enregistrer de séance.</p>
     ${prog()?`<div class="row filters"><button data-a="start" data-c="upper" data-test="1">Tester Upper</button><button data-a="start" data-c="lower" data-test="1">Tester Lower</button></div>`:''}
     </div>${todoSettings()}</div>`;
-const FR={'My Training':'Mon entraînement','Training':'Entraînement','Exercises':'Exercices','Statistics':'Statistiques','AI Coach':'Coach IA','Settings':'Réglages','Language':'Langue','Theme':'Thème','Dark':'Sombre','Light':'Clair','Sign in to your account.':'Connecte-toi à ton compte.','Email':'E-mail','Password':'Mot de passe','Sign in':'Se connecter','Sign out':'Se déconnecter','New program':'Nouveau programme','Rename':'Renommer','Delete':'Supprimer','Upper body':'Haut du corps','Lower body':'Bas du corps','UPPER':'HAUT','LOWER':'BAS','Start':'Démarrer','Edit':'Modifier','Done':'Terminé','Add':'Ajouter','Add an exercise…':'Ajouter un exercice…','Unlink superset':'Délier le superset','Link with next ⛓':'Lier avec le suivant ⛓','Pause':'Pause','Resume':'Reprendre','Save superset':'Enregistrer le superset','Save exercise':'Enregistrer l’exercice','Add set':'Ajouter une série','Set':'Série','Seconds':'Secondes','Superset':'Superset','Loading…':'Chargement…','No previous record.':'Aucune performance précédente.','Tap to log':'Touche pour saisir','✓ Done':'✓ Fait','Finish workout':'Terminer la séance','Your library is empty. Load your September–November programs and history to get started.':'Ta bibliothèque est vide. Charge tes programmes et ton historique de septembre à novembre pour commencer.','Load my data':'Charger mes données','30 days':'30 jours','3 months':'3 mois','6 months':'6 mois','1 year':'1 an','All':'Tout','This week':'Cette semaine','This month':'Ce mois-ci','Per week':'Par semaine','Regularity':'Régularité','Progress by exercise':'Progression par exercice','Log a workout to see your progress.':'Enregistre une séance pour voir ta progression.','Best time':'Meilleur temps','Best weight':'Meilleur poids','Best reps':'Meilleures reps','Est. 1RM':'1RM estimé','Log at least 2 sessions in this period to see a chart.':'Enregistre au moins 2 séances sur la période pour voir un graphique.','Log at least 2 sessions to see a chart.':'Enregistre au moins 2 séances pour voir un graphique.','Export your data':'Exporter tes données','JSON is a full backup of everything. CSV has one row per set, to open in Numbers or Excel.':'Le JSON est une sauvegarde complète. Le CSV a une ligne par série, à ouvrir dans Numbers ou Excel.','Export JSON':'Exporter en JSON','Export CSV':'Exporter en CSV','Sessions':'Séances','Best':'Record','Last':'Dernière','No history yet.':'Pas encore d’historique.','imported':'importé','Search exercises':'Rechercher un exercice','With equipment':'Avec matériel','No equipment':'Sans matériel','New exercise':'Nouvel exercice','Reps (weight optional)':'Reps (poids facultatif)','Time (seconds)':'Temps (secondes)','English name':'Nom en anglais','Add exercise':'Ajouter l’exercice','No exercise found.':'Aucun exercice trouvé.','· Timed':'· Chrono','How to':'Comment faire','Tips are being prepared…':'Les conseils sont en préparation…','ⓘ Tips & demo':'ⓘ Conseils et démo','AI-generated: double-check the technique.':'Généré par l’IA : vérifie la technique.','▶ Demo video':'▶ Vidéo de démo','Edit tips':'Modifier les conseils','Paste the address of your Cloudflare Worker to connect the coach. Tracking works without it.':'Colle l’adresse de ton Worker Cloudflare pour connecter le coach. Le suivi marche sans.','Save':'Enregistrer','Suggestions are never applied without your confirmation. The coach receives your message and workout context.':'Aucune suggestion n’est appliquée sans ta confirmation. Le Coach reçoit ton message et le contexte d’entraînement.','Try: “Generate an Upper/Lower program for next month”, “Replace lateral raises”, or “Analyse my progress”.':'Essaie : « Génère un programme Upper/Lower pour le mois prochain », « Remplace les élévations latérales » ou « Analyse ma progression ».','Thinking…':'Réflexion…','Ask your coach…':'Pose une question à ton coach…','Send':'Envoyer','Add as new program':'Ajouter comme nouveau programme','Dismiss':'Ignorer','Confirm':'Confirmer','Search by name or muscle':'Rechercher par nom ou muscle','Workout':'Séance','Rest':'Repos','Skip':'Passer','Rest timer':'Chrono de repos','Off':'Désactivé','Workout in progress':'Séance en cours','Resume workout':'Reprendre la séance','Discard':'Abandonner','Discard this workout in progress?':'Abandonner la séance en cours ?','Replace in your active program':'Remplacer dans ton programme actif','⚠ The free AI quota is used up for now. Try again later.':'⚠ Le quota gratuit de l’IA est épuisé pour le moment. Réessaie plus tard.',
+const FR={'Timed':'Chrono','My Training':'Mon entraînement','Training':'Entraînement','Exercises':'Exercices','Statistics':'Statistiques','AI Coach':'Coach IA','Settings':'Réglages','Language':'Langue','Theme':'Thème','Dark':'Sombre','Light':'Clair','Sign in to your account.':'Connecte-toi à ton compte.','Email':'E-mail','Password':'Mot de passe','Sign in':'Se connecter','Sign out':'Se déconnecter','New program':'Nouveau programme','Rename':'Renommer','Delete':'Supprimer','Upper body':'Haut du corps','Lower body':'Bas du corps','UPPER':'HAUT','LOWER':'BAS','Start':'Démarrer','Edit':'Modifier','Done':'Terminé','Add':'Ajouter','Add an exercise…':'Ajouter un exercice…','Unlink superset':'Délier le superset','Link with next ⛓':'Lier avec le suivant ⛓','Pause':'Pause','Resume':'Reprendre','Save superset':'Enregistrer le superset','Save exercise':'Enregistrer l’exercice','Add set':'Ajouter une série','Set':'Série','Seconds':'Secondes','Superset':'Superset','Loading…':'Chargement…','No previous record.':'Aucune performance précédente.','Tap to log':'Touche pour saisir','✓ Done':'✓ Fait','Finish workout':'Terminer la séance','Your library is empty. Load your September–November programs and history to get started.':'Ta bibliothèque est vide. Charge tes programmes et ton historique de septembre à novembre pour commencer.','Load my data':'Charger mes données','30 days':'30 jours','3 months':'3 mois','6 months':'6 mois','1 year':'1 an','All':'Tout','This week':'Cette semaine','This month':'Ce mois-ci','Per week':'Par semaine','Regularity':'Régularité','Progress by exercise':'Progression par exercice','Log a workout to see your progress.':'Enregistre une séance pour voir ta progression.','Best time':'Meilleur temps','Best weight':'Meilleur poids','Best reps':'Meilleures reps','Est. 1RM':'1RM estimé','Log at least 2 sessions in this period to see a chart.':'Enregistre au moins 2 séances sur la période pour voir un graphique.','Log at least 2 sessions to see a chart.':'Enregistre au moins 2 séances pour voir un graphique.','Export your data':'Exporter tes données','JSON is a full backup of everything. CSV has one row per set, to open in Numbers or Excel.':'Le JSON est une sauvegarde complète. Le CSV a une ligne par série, à ouvrir dans Numbers ou Excel.','Export JSON':'Exporter en JSON','Export CSV':'Exporter en CSV','Sessions':'Séances','Best':'Record','Last':'Dernière','No history yet.':'Pas encore d’historique.','imported':'importé','Search exercises':'Rechercher un exercice','With equipment':'Avec matériel','No equipment':'Sans matériel','New exercise':'Nouvel exercice','Reps (weight optional)':'Reps (poids facultatif)','Time (seconds)':'Temps (secondes)','English name':'Nom en anglais','Add exercise':'Ajouter l’exercice','No exercise found.':'Aucun exercice trouvé.','· Timed':'· Chrono','How to':'Comment faire','Tips are being prepared…':'Les conseils sont en préparation…','ⓘ Tips & demo':'ⓘ Conseils et démo','AI-generated: double-check the technique.':'Généré par l’IA : vérifie la technique.','▶ Demo video':'▶ Vidéo de démo','Edit tips':'Modifier les conseils','Paste the address of your Cloudflare Worker to connect the coach. Tracking works without it.':'Colle l’adresse de ton Worker Cloudflare pour connecter le coach. Le suivi marche sans.','Save':'Enregistrer','Suggestions are never applied without your confirmation. The coach receives your message and workout context.':'Aucune suggestion n’est appliquée sans ta confirmation. Le Coach reçoit ton message et le contexte d’entraînement.','Try: “Generate an Upper/Lower program for next month”, “Replace lateral raises”, or “Analyse my progress”.':'Essaie : « Génère un programme Upper/Lower pour le mois prochain », « Remplace les élévations latérales » ou « Analyse ma progression ».','Thinking…':'Réflexion…','Ask your coach…':'Pose une question à ton coach…','Send':'Envoyer','Add as new program':'Ajouter comme nouveau programme','Dismiss':'Ignorer','Confirm':'Confirmer','Search by name or muscle':'Rechercher par nom ou muscle','Workout':'Séance','Rest':'Repos','Skip':'Passer','Rest timer':'Chrono de repos','Off':'Désactivé','Workout in progress':'Séance en cours','Resume workout':'Reprendre la séance','Discard':'Abandonner','Discard this workout in progress?':'Abandonner la séance en cours ?','Replace in your active program':'Remplacer dans ton programme actif','⚠ The free AI quota is used up for now. Try again later.':'⚠ Le quota gratuit de l’IA est épuisé pour le moment. Réessaie plus tard.',
 'Add at least one set.':'Ajoute au moins une série.','Enter an English name.':'Saisis un nom en anglais.','Enter the full https:// address.':'Saisis l’adresse complète en https://.','Exercise not found in your library.':'Exercice introuvable dans ta bibliothèque.','That exercise is not in the active program.':'Cet exercice n’est pas dans le programme actif.','This exercise already exists.':'Cet exercice existe déjà.','This name already exists.':'Ce nom existe déjà.','You need at least one program.':'Il faut au moins un programme.','Leave this workout? Saved exercises are kept.':'Quitter cette séance ? Les exercices enregistrés sont conservés.','Remove this exercise from the program? Your history is kept.':'Retirer cet exercice du programme ? Ton historique est conservé.','Name of the new program':'Nom du nouveau programme','New name':'Nouveau nom','Your tips, separated by |':'Tes conseils, séparés par |'};
-const RX=[[/^AI requests today: (\d+) \/ (\d+)$/,'Requêtes IA aujourd’hui : $1 / $2'],[/^⚠ Daily AI limit reached \((\d+)\/(\d+)\)\. It resets tomorrow\.$/,'⚠ Limite quotidienne de l’IA atteinte ($1/$2). Elle repart demain.'],
+const RX=[[/^(\d+) variants$/,'$1 variantes'],[/^AI requests today: (\d+) \/ (\d+)$/,'Requêtes IA aujourd’hui : $1 / $2'],[/^⚠ Daily AI limit reached \((\d+)\/(\d+)\)\. It resets tomorrow\.$/,'⚠ Limite quotidienne de l’IA atteinte ($1/$2). Elle repart demain.'],
 [/^· (\d+) saved$/,'· $1 enregistré(s)'],
 [/^(\d+) exercises? · (\d+) blocks?$/,(m,n,b)=>`${n} exercice${n==='1'?'':'s'} · ${b} bloc${b==='1'?'':'s'}`],
 [/^(\d+) sessions in this period · (\d+) kg lifted \(.*\)$/,'$1 séances sur la période · $2 kg soulevés (séries lestées uniquement, poids du corps non compté)'],
@@ -1086,6 +1211,15 @@ const A={
   try{await setDoc(doc(db,'user_settings','main'),{monthly},{merge:true});S.monthly=monthly;R();}
   catch{alert('Impossible d’enregistrer le programme du mois.');}
  },
+ 'save-families':saveExerciseFamilies,
+ 'exercise-family':async d=>{
+  const e=exOf(d.id),familyId=$('#exercise-family')?.value;
+  if(!e||!familyId||S.familySaving)return;
+  S.familySaving=true;
+  try{await updateDoc(doc(db,'exercises',e.id),{familyId});e.familyId=familyId;R();}
+  catch{alert(textLabel('Impossible d’enregistrer la famille.','Could not save this family.'));}
+  finally{S.familySaving=false;}
+ },
  'exercise-type':async d=>{
   const e=exOf(d.id);if(!e)return;
   const input=prompt('Type : 1 = répétitions, 2 = durée, 3 = répétitions par côté, 4 = durée par côté',e.type==='time'?(isSided(e)?'4':'2'):(isSided(e)?'3':'1'));
@@ -1163,11 +1297,20 @@ const A={
   W=null;RT=null;S.view=null;S.tab='train';R();
  },
  back:()=>{const v=S.view;if(v.returnTo){S.view=v.returnTo;R();return;}if(v.challenge!=null){S.view=null;R();return;}if(v.guided&&(W.guided?.saving||W.correcting))return;if(v.ex||v.guided)S.view={ses:1};else if(v.hist)S.view=null;else{if(!confirm('Leave this workout? Saved exercises are kept.'))return;W=null;RT=null;S.view=null}R()},
- hist:async d=>{S.h=await logs(d.id);S.view={hist:d.id};R()},
+ hist:async d=>{
+  const previous=S.view,tab=S.tab;
+  try{
+   const history=await logs(d.id);if(S.view!==previous||S.tab!==tab)return;
+   S.h=history;S.view={hist:d.id,returnTo:previous?.returnTo};R();scrollTo(0,0);
+  }catch{alert(textLabel('Impossible de charger la fiche.','Could not load the exercise sheet.'));}
+ },
  flt:d=>{S.f=d.k;R()},
  newex:async()=>{const en=$('#n-en').value.trim();if(!en)return alert('Enter an English name.');
   if(S.ex.some(e=>e.nameEn.toLowerCase()==en.toLowerCase()))return alert('This exercise already exists.');
-  await setDoc(doc(col('exercises')),{nameEn:en,nameFr:en,type:$('#n-t').value,sided:$('#n-side').checked,equipment:$('#n-e').value=='1'});await load();R();genTips()}
+  const ref=doc(col('exercises')),e={id:ref.id,nameEn:en,nameFr:en,type:$('#n-t').value,sided:$('#n-side').checked,equipment:$('#n-e').value=='1'};
+  const {id,...fields}=e;
+  await setDoc(ref,{...fields,familyId:$('#n-family').value||exerciseFamily(e)});await load();R();genTips()
+ }
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset)});
 document.addEventListener('input',e=>{const d=e.target.dataset;if(e.target.id==='exercise-feeling'&&W?.guided){const g=W.guided,id=g.steps?.[g.step]?.id||sessionBlocks()[g.block][g.step];(g.notes??={})[id]=e.target.value;}if(d.guided&&W?.guided){W.guided.values[d.guided]=e.target.value;}if(d.f){S.dirty=1;S.sets[d.x][+d.i][d.f]=e.target.value}if(e.target.id=='q'){S.q=e.target.value;$('#list').innerHTML=exList();tr()}});
