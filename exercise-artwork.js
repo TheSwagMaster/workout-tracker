@@ -293,5 +293,57 @@ export const artworkProfiles={
  "incline-push-up": [
   "Bras tendus",
   "Poitrine vers le support"
+ ],
+ "archer": [
+  "Appui large",
+  "Décale le poids"
+ ],
+ "one-arm-push": [
+  "Pieds écartés",
+  "Descente contrôlée"
+ ],
+ "dead-hang": [
+  "Suspension active",
+  null
+ ],
+ "strict-pull": [
+  "Bras tendus",
+  "Menton au-dessus"
+ ],
+ "high-pull": [
+  "Suspension",
+  "Poitrine à la barre"
+ ],
+ "muscle-up": [
+  "Traction haute",
+  "Appui au-dessus"
+ ],
+ "assisted-squat": [
+  "Appui stable",
+  "Descente assistée"
+ ],
+ "air-squat": [
+  "Debout",
+  "Position basse"
+ ],
+ "assisted-pistol": [
+  "Appui stable",
+  "Une jambe"
+ ],
+ "pistol": [
+  "Jambe levée",
+  "Descente contrôlée"
+ ],
+ "knee-plank": [
+  "Genoux au sol",
+  null
+ ],
+ "l-sit": [
+  "Jambes tendues",
+  null
+ ],
+ "lever": [
+  "Maintien horizontal",
+  null
  ]
 };

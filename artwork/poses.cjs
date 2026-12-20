@@ -108,4 +108,29 @@ const aliases={
  bpc:'backpack-curl',sts:'shoulder-tap',bpsq:['backpack-squat','Descends lentement'],
  slhb:'bed-hip-thrust',bpsl:'backpack-single-deadlift',slcs:'step-calf-raise'
 };
+// Challenge illustrations share the catalogue's pose renderer.
+const airTop={...squatTop,load:null,arm:[106,49,133,48],farArm:[112,45,141,45]};
+const airLow={...squatLow,load:null,arm:[120,76,145,75],farArm:[126,71,150,71]};
+const pistolTop={...airTop,farLeg:[113,99,141,109,149,102]};
+const pistolLow={...airLow,farLeg:[103,118,136,119,142,110]};
+const rail=p=>({...p,support:[127,p.arm[3]+3,21,5]});
+const frontPush=low=>low?{...pushLow,farArm:[163,130,184,139]}:{...pushTop,farArm:[149,114,165,139]};
+const single=p=>({...p,farArm:[128,90,104,97]});
+const highPull=pose([99,14,99,31,99,65],[70,55,70,43],[105,96,109,122,117,129],[128,55,128,43],[91,96,88,122,95,129],{bar:true,front:true});
+const pressOver=pose([99,18,99,35,99,68],[80,55,75,78],[105,98,109,127,117,135],[118,55,123,78],[91,98,88,127,95,135],{front:true,support:[37,80,124,4]});
+Object.assign(presets,{
+ 'archer':['Appui large','Décale le poids',frontPush(false),frontPush(true)],
+ 'one-arm-push':['Pieds écartés','Descente contrôlée',single(pushTop),single(pushLow)],
+ 'dead-hang':['Suspension active',null,hanging],
+ 'strict-pull':['Bras tendus','Menton au-dessus',hanging,pulled],
+ 'high-pull':['Suspension','Poitrine à la barre',hanging,highPull],
+ 'muscle-up':['Traction haute','Appui au-dessus',highPull,pressOver],
+ 'assisted-squat':['Appui stable','Descente assistée',rail(airTop),rail(airLow)],
+ 'air-squat':['Debout','Position basse',airTop,airLow],
+ 'assisted-pistol':['Appui stable','Une jambe',rail(pistolTop),rail(pistolLow)],
+ 'pistol':['Jambe levée','Descente contrôlée',pistolTop,pistolLow],
+ 'knee-plank':['Genoux au sol',null,{...forearm,leg:[62,140,34,140,25,145],farLeg:[57,138,29,138,20,144]}],
+ 'l-sit':['Jambes tendues',null,pose([75,52,72,71,73,113],[69,103,71,140],[109,113,144,113,155,108],[86,102,90,140],[116,108,151,108,161,103])],
+ 'lever':['Maintien horizontal',null,pose([48,85,64,92,109,92],[76,68,88,43],[140,92,168,92,179,96],[89,68,101,43],[143,87,171,87,181,91],{bar:true})]
+});
 module.exports={presets,aliases};

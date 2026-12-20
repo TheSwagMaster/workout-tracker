@@ -196,17 +196,14 @@ html[data-th=light] :is(.challenge-card,.challenge-track) { --ink:#fff; }
 .challenge-card p { margin:4px 0 12px; }
 .challenge-card button:not(.p) { width:100%; color:var(--accent); }
 .challenge-thumbs { display:flex; gap:8px; margin:10px 0; }
-.challenge-thumbs .pose { width:64px; }
+.challenge-thumbs .pose { width:64px;flex-shrink:1; }
 .challenge-track { display:grid; gap:var(--gap); }
 .challenge-level { display:grid; align-items:center; grid-template-columns:64px minmax(0,1fr) auto; gap:12px; text-align:left; padding:12px; }
 .challenge-level :is(strong,small) { display:block; }
 .challenge-level small { color:var(--muted); }
 .challenge-level strong { font-size:1.04rem; margin:4px 0; }
 .challenge-level:disabled { border-style:dashed; cursor:default; }
-.challenge-detail { margin:0; }
-.challenge-detail .tag,.step-label { background:var(--accent); color:var(--ink); font-weight:700; }
-.challenge-detail h2 { margin:10px 0; font-size:clamp(1.45rem,6vw,1.9rem); }
-.challenge-detail input { flex:1; }
+.step-label { background:var(--accent); color:var(--ink); font-weight:700; }
 .guided-header { margin-bottom:12px; }
 .guided-header h1 { font-size:clamp(1.15rem,4.5vw,1.5rem); letter-spacing:-.02em; }
 .guided-header small { color:var(--muted); }
@@ -274,9 +271,30 @@ nav .desktop-only { display:none; }
 .quick .q-item {border-top:1px solid var(--line);padding:14px 0}
 .quick .row {margin:6px 0}
 .quick button {min-height:44px}
+.challenge-page {max-width:620px;margin:auto}
+.skills {display:grid;gap:12px;margin:14px 0}
+.skills h2,.skills p {margin:0}
+.skills button,.skill-detail button {min-height:48px}
+.skills .challenge-level {width:100%;border-radius:20px;padding:16px}
+.skill-meter {background:var(--line);border-radius:8px;overflow:hidden;height:9px;margin:10px 0 4px}
+.skill-meter div {height:100%;background:var(--lime);border-radius:inherit}
+.skill-detail .skill-meter div {background:var(--accent)}
+.skill-detail>.row {justify-content:space-between;flex-wrap:wrap;margin:12px 0}
+.skill-detail>.row:first-child strong {color:var(--accent)}
+.skill-detail h2 {font-size:1.55rem}
+.skill-save {width:100%;margin:12px 0}
+.skill-detail [role=status] {color:var(--lime)}
+.skill-detail .stepper input {min-width:0;flex:1;background:var(--field);border-color:var(--line)}
+.skill-detail .stepper button {width:23%}
+.skill-detail .stepper input,.skill-detail .stepper button {height:54px}
+.skill-detail .reveal {margin:8px 0}
+.skill-detail h3 {margin:14px 0 6px}
+.skill-detail p {margin:12px 0}
+@media(min-width:920px){.challenge-page {max-width:820px}}
+.skill-detail .skills button {text-align:left}
 </style></head><body><div id="app"></div>
 <script type="module">
-import {exerciseArtwork,artworkProfiles} from "./exercise-artwork.js";
+import {exerciseArtwork,artworkProfiles} from "./exercise-artwork.js?v=13";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut,GoogleAuthProvider,signInWithPopup} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {initializeFirestore,persistentLocalCache,collection,doc,getDocs,getDoc,setDoc,deleteDoc,updateDoc,query,where,writeBatch,getFirestore,runTransaction,orderBy,limit} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -469,9 +487,9 @@ function train(){
    ${P[c].length&&!editing?`<div class="plan-actions"><button class="p" data-a="start" data-c="${c}">${fr?'Démarrer':'Start'} · ${categoryName(c)}</button></div>`:''}
   </div></section><aside>
    ${featured?`<div class="glass card home-preview"><div class="s">${fr?'Aperçu de la séance':'Workout preview'}</div><h2>${esc(dn(featured))}</h2>${exerciseIllustration(featured)}<button data-a="hist" data-id="${esc(featured.id)}">${fr?'Voir la fiche exercice':'Open exercise sheet'}</button></div>`:''}
-   <div class="glass card challenge-card"><h2>${fr?'Défi calisthénie':'Calisthenics challenge'}</h2><p class="s">${fr?'4 niveaux · progression en pompes':'4 levels · push-up progression'}</p>
-   <div class="challenge-thumbs">${challengeLevels.slice(0,3).map(level=>challengeFigure(level,0)).join('')}</div>
-   <button data-a="challenge" data-level="${challengeCurrent()}">${fr?'Voir les niveaux':'View levels'}</button></div>
+   <div class="glass card challenge-card"><h2>${fr?'Défi calisthénie':'Calisthenics challenge'}</h2><p class="s">${fr?'4 parcours · 24 niveaux':'4 tracks · 24 levels'}</p>
+   <div class="challenge-thumbs">${[2,9,13,19].map(i=>artworkPose(skills[i][2],0,'','',false)).join('')}</div>
+   <button data-a="challenge">${fr?'Mes parcours':'View levels'}</button></div>
    <div class="glass card"><h2>${fr?'Planning du moment':'Current schedule'}</h2><p class="s">${esc(new Date().toLocaleDateString(LOC(),{month:'long',year:'numeric'}))}</p>
    <div class="row program-picker"><select id="ps" aria-label="Program">${S.pr.map(p=>`<option value="${p.id}" ${p.id===P.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select><details class="mn"><summary aria-label="Program options">${icon('more')}</summary><div class="glass menu"><button data-a="newp">New program</button><button data-a="renp">Rename</button><button data-a="delp">Delete</button></div></details></div>
    <button data-a="month-program">${S.monthly?.[monthKey()]===P.id?(fr?'Programme du mois enregistré':'Monthly program saved'):(fr?'Utiliser pour ce mois':'Use for this month')}</button></div>
@@ -707,32 +725,179 @@ function artworkAnimation(profile){
  return `<details class="reveal motion-demo"><summary>${textLabel('Alterner les positions','Alternate positions')}</summary>
   <div class="animated-poses" aria-hidden="true">${artworkPose(profile,0,'','',false)}${artworkPose(profile,1,'','',false)}</div></details>`;
 }
-function challengeFigure(level,poseIndex){
- const profile=challengeProfiles[challengeLevels.indexOf(level)];
- return artworkPose(profile,poseIndex,'','',false);
+// Stable numeric IDs. The first four retain the original push-up history.
+const tracks=['Poussée','Tirage','Jambes','Gainage'];
+const skills=[
+ ...challengeLevels.map((l,i)=>[l.name,[20,15,12,10][i],challengeProfiles[i],l.tip]),
+ ['Pompes archer',6,'archer','Fléchis un bras en gardant l’autre tendu. Alterne les côtés.'],
+ ['Pompe à un bras',3,'one-arm-push','Écarte les pieds et garde le bassin stable, sans rotation.'],
+ ['Suspension active',20,'dead-hang','Sur une barre stable, bras tendus, engage légèrement les épaules.'],
+ ['Rowing inversé',10,'inverted-row','Sous une barre basse fixe, tire la poitrine vers la barre, corps aligné.'],
+ ['Tractions négatives',5,'pull-up-negative','Pars en haut avec un appui stable. Descends en 5 secondes.'],
+ ['Tractions strictes',6,'strict-pull','Bras tendus au départ, passe le menton au-dessus de la barre sans élan.'],
+ ['Tractions explosives',4,'high-pull','Amène la poitrine à la barre et contrôle la descente.'],
+ ['Muscle-up',2,'muscle-up','Sur barre fixe dégagée, enchaîne traction haute et poussée. Apprends la transition avec encadrement.'],
+ ['Squat assisté',15,'assisted-squat','Utilise un appui fixe et garde les talons au sol.'],
+ ['Squat',15,'air-squat','Descends à amplitude confortable, genoux dans l’axe des pieds.'],
+ ['Fentes arrière',10,'reverse-lunge','Recule un pied et remonte avec la jambe avant.'],
+ ['Squat bulgare',8,'bulgarian-split-squat','Pose le pied arrière sur un support bas et stable.'],
+ ['Pistol assisté',5,'assisted-pistol','Aide-toi d’un appui fixe pour contrôler la descente sur une jambe.'],
+ ['Pistol squat',3,'pistol','Garde le talon au sol et la jambe libre tendue devant toi.'],
+ ['Planche sur les genoux',20,'knee-plank','Aligne épaules, hanches et genoux. Respire régulièrement.'],
+ ['Planche',30,'forearm-plank','Coudes sous les épaules, bassin stable, dos neutre.'],
+ ['Planche latérale',25,'side-plank','Coude sous l’épaule, hanches levées. Chronomètre chaque côté.'],
+ ['Hollow hold',25,'hollow-hold','Garde les lombaires au sol. Plie les genoux si nécessaire.'],
+ ['L-sit',10,'l-sit','Pousse sur les mains, épaules basses, jambes tendues.'],
+ ['Front lever',5,'lever','Sur une barre fixe, bras tendus, maintiens le corps horizontal sans élan.']
+];
+const warmups=['Pompes debout à faible amplitude','Suspension avec pieds en appui','Assis-debout sur une chaise stable','Gainage à quatre pattes'];
+const specialPrep={5:'Pompes à un bras sur support haut',11:'Transitions assistées sur barre basse et dips à la barre',22:'Maintien en appui, genoux repliés',23:'Suspension horizontale groupée, genoux près de la poitrine'};
+const timedSkill=i=>i===6||i>=18;
+const perSide=i=>[4,5,14,15,16,17,20].includes(i);
+const units=i=>(timedSkill(i)?'s':'rép.')+(perSide(i)?' par côté':'');
+const attempts=i=>S.challengeLog?.[i]||[];
+const record=i=>Math.max(0,...attempts(i).map(a=>a.reps));
+const prefKey=()=>'wt_challenge_'+S.u.uid;
+function preferences(){
+ try{return JSON.parse(localStorage.getItem(prefKey()))||{}}catch{return {}}
 }
-const challengeBest=i=>Math.max(0,...(S.challengeLog?.[i]||[]).map(attempt=>attempt.reps));
-const challengeGoals=[20,15,15];
-const challengeUnlocked=i=>i<3||challengeBest(2)>=challengeGoals[2];
-const challengeCurrent=()=>{
- const level=challengeGoals.findIndex((goal,i)=>challengeBest(i)<goal);
- return level===-1?3:level;
-};
+function savePreferences(p){
+ try{localStorage.setItem(prefKey(),JSON.stringify(p));return true}
+ catch{alert('Stockage local indisponible.');return false}
+}
+const goal=i=>preferences()['goal'+i]??skills[i][1];
+function unlocked(t){
+ const base=t*6;
+ let n=preferences()['start'+t]||0;
+ for(let j=0;j<6;j++){
+   const i=base+j;
+   if(record(i)>0)n=Math.max(n,j+(record(i)>=goal(i)?1:0));
+ }
+ return base+Math.min(5,n);
+}
+function meter(percent){
+ return `<div class="skill-meter"><div style="width:${Math.min(100,percent)}%"></div></div>`;
+}
+function challengeHome(){
+ const tested=preferences().tested;
+ return head('Défi calisthénie',1)+`<section class="glass card skills">
+ <h2>Test de départ</h2><p class="s">Évalue chaque mouvement à ton rythme.</p>
+ <button class="p" data-a="placement">${tested?'Refaire':'Commencer'} le test</button></section>
+ <h2>Mes parcours</h2><div class="skills">${tracks.map((name,t)=>{
+   const i=unlocked(t),n=i%6;
+   return `<button class="glass challenge-level" data-a="skill" data-i="${i}">
+   ${artworkPose(skills[[2,9,13,19][t]][2],0,'','',false)}<span><strong>${name}</strong>
+   <small>${n===5&&record(i)>=goal(i)?'Parcours réussi':'Niveau '+(n+1)+' sur 6'}</small>
+   ${meter((n+Math.min(1,record(i)/goal(i)))*100/6)}</span>${icon('next')}</button>`;
+ }).join('')}<button data-a="skill-history">Historique</button></div>`;
+}
+function placementView(){
+ const t=S.view.step;
+ return head('Test de départ',1)+`<section class="glass card skills">
+ <span class="s">Parcours ${t+1} sur 4</span><h2>${tracks[t]}</h2>
+ <p>Quel est le dernier objectif que tu maîtrises en une série propre et sans douleur ?</p>
+ <p class="s">En cas de doute, commence au premier niveau. Aucun record ne sera créé.</p>
+ ${skills.slice(t*6,t*6+5).map(([name],j)=>{
+   const i=t*6+j;
+   return `<button data-a="place" data-n="${j+1}">${name} · ${goal(i)} ${units(i)}</button>`;
+ }).join('')}
+ <button data-a="place" data-n="0">Commencer au niveau 1</button>
+ <small>Positionnement sur cet appareil. Tes records restent acquis.</small></section>`;
+}
+function skillHistory(){
+ const list=skills.flatMap(([name],i)=>attempts(i).map(a=>({...a,name,i}))).sort((a,b)=>b.date.localeCompare(a.date));
+ return head('Historique',1)+`<div class="skills">${list.map(a=>`<button class="glass" data-a="skill" data-i="${a.i}">${a.name} · ${a.reps} ${units(a.i)}<br><small>${fd(a.date)}</small></button>`).join('')||'<p>Aucun essai enregistré.</p>'}</div>`;
+}
 function challengeView(){
- const i=S.view.challenge,level=challengeLevels[i], rows=S.challengeLog?.[i]||[];
- return head('Défi calisthénie',1)+`<div class="challenge-track">${challengeLevels.map((l,n)=>{
-   const best=challengeBest(n),unlocked=challengeUnlocked(n);
-   const status=!unlocked?'À débloquer':challengeGoals[n]&&best>=challengeGoals[n]?'Objectif atteint':best?'En cours':'À essayer';
-   const description=unlocked?(best?`Record · ${best} reps`:challengeGoals[n]?`Objectif · ${challengeGoals[n]} reps`:'Nouvelle variante'):`Se débloque à ${challengeGoals[2]} pompes au sol`;
-   if(i!==n||!unlocked)return `<button class="glass challenge-level" data-a="challenge" data-level="${n}" ${unlocked?'':'disabled'}>${challengeFigure(l,0)}<span><small>Niveau ${n+1} · ${status}</small><strong>${l.name}</strong><small>${description}</small></span>${icon('next')}</button>`;
-   return `<section class="glass card challenge-card challenge-detail"><span class="tag">Niveau ${i+1} · ${status}</span>
-   <h2>${level.name}</h2>${artworkPair(challengeProfiles[n],level.name)}${artworkAnimation(challengeProfiles[n])}<p>${level.tip}</p>
-   <label for="challenge-reps" class="s">Répétitions réalisées</label>
-   ${rows.length?`<p class="s">Dernière tentative · ${rows.at(-1).reps} répétitions</p>`:''}
-   <div class="row"><input id="challenge-reps" type="number" min="1" max="500" inputmode="numeric" placeholder="0"><button class="p" data-a="challenge-save">Enregistrer</button></div>
-   ${rows.length>1?`<h3>Progression</h3>${chart(rows.map(x=>x.reps))}`:''}</section>`;
- }).join('')}</div>`;
+ const v=S.view,i=v.challenge;
+ if(i==='home')return challengeHome();
+ if(i==='test')return placementView();
+ if(i==='history')return skillHistory();
+ const [name,standard,profile,tip]=skills[i],t=Math.floor(i/6),n=i%6,best=record(i),target=goal(i),open=unlocked(t);
+ const prep=specialPrep[i]||(n?skills[i-1][0]:warmups[t]);
+ return head(tracks[t],1)+`<section class="skill-detail">
+ <div class="row"><strong>Niveau ${n+1} sur 6</strong><button data-a="edit-goal" aria-label="Modifier l’objectif">✎ Objectif</button></div>
+ ${v.edit?`<div class="glass card"><label>Objectif en ${units(i)}<input id="skill-goal" type="number" inputmode="numeric" min="1" max="500" required value="${target}"></label>
+ <p class="s">Sur cet appareil · Repère initial · ${standard} ${units(i)}</p><button class="p" data-a="save-goal">Appliquer</button></div>`:''}
+ <h2>${name}</h2>${artworkPair(profile,name)}${artworkAnimation(profile)}
+ <h3>Objectif · ${target} ${units(i)}</h3>
+ <div class="s">Mon record · ${best} / ${target} ${best>=target?'✓ Objectif atteint':''}</div>
+ ${meter(100*best/target)}<p>${tip}</p>
+ <details class="reveal"><summary>Préparation</summary>${prep}. Travaille à amplitude confortable, sans douleur.</details>
+ ${timedSkill(i)?`<div class="row"><button data-a="skill-clock">${v.started?'Pause':v.ms?'Reprendre':'▶ Chrono'}</button><strong id="skill-time">${fm(elapsedSkill(v))}</strong><button data-a="skill-reset">Remise à zéro</button></div>`:''}
+ <p class="s">${perSide(i)?'Note le résultat du côté le plus faible.':timedSkill(i)?'Durée tenue en secondes':'Répétitions strictes en une série'}</p>
+ <div class="stepper"><button data-a="skill-step" data-d="-1">−</button><input id="challenge-reps" aria-label="Résultat en ${units(i)}" type="number" required min="1" max="500" inputmode="numeric" value="${esc(v.value??'')}" placeholder="0"><button data-a="skill-step" data-d="1">+</button></div>
+ <button class="p skill-save" data-a="challenge-save" ${v.started||S.challengeSaving?'disabled':''}>Enregistrer l’essai</button>
+ <div role="status">${v.saved?'✓ Essai enregistré':''}</div>
+ <div class="skills">${skills.slice(t*6,t*6+6).map(([label],j)=>{
+   const k=t*6+j;
+   return k===i?'':`<button class="glass" data-a="skill" data-i="${k}" ${k>open?'disabled':''}>${k>open?'🔒 ':record(k)>=goal(k)?'✓ ':''}Niveau ${j+1} · ${label}</button>`;
+ }).join('')}</div>
+ ${attempts(i).length>1?chart(attempts(i).map(a=>a.reps)):''}</section>`;
 }
+const elapsedSkill=v=>(v.ms||0)+(v.started?Date.now()-v.started:0);
+function showSkill(challenge,fields={}){
+ S.view={challenge,...fields};R();scrollTo(0,0);
+}
+const skillActions={
+ challenge:()=>showSkill('home'),
+ 'skill-history':()=>showSkill('history'),
+ skill:d=>{
+   const i=+d.i;
+   if(skills[i]&&i<=unlocked(Math.floor(i/6)))showSkill(i);
+ },
+ placement:()=>showSkill('test',{step:0,answers:[]}),
+ place:d=>{
+   const {step,answers}=S.view;
+   const next=[...answers,+d.n];
+   if(step<3)return showSkill('test',{step:step+1,answers:next});
+   const p=preferences();
+   next.forEach((value,t)=>p['start'+t]=value);
+   p.tested=true;
+   if(savePreferences(p))showSkill('home');
+ },
+ 'edit-goal':()=>{S.view.edit=!S.view.edit;R()},
+ 'save-goal':()=>{
+   const input=$('#skill-goal'),i=S.view.challenge;
+   if(!input.reportValidity())return;
+   if(savePreferences({...preferences(),['goal'+i]:input.valueAsNumber})){
+     S.view.edit=false;R();
+   }
+ },
+ 'skill-step':d=>{
+   const input=$('#challenge-reps');
+   S.view.saved=false;input.value=S.view.value=Math.max(1,Math.min(500,(input.valueAsNumber||0)+Number(d.d)));
+ },
+ 'skill-clock':()=>{
+   const v=S.view;
+   if(v.started){v.ms=elapsedSkill(v);v.started=null;v.value=Math.floor(v.ms/1000)}
+   else{v.started=Date.now();v.saved=false}
+   R();
+ },
+ 'skill-reset':()=>{Object.assign(S.view,{started:null,ms:0,value:'',saved:false});R()},
+ 'challenge-save':async()=>{
+   const v=S.view,i=v.challenge,input=$('#challenge-reps'),uid=S.u.uid;
+   if(S.challengeSaving||v.started||!input.reportValidity())return;
+   const attempt={date:new Date().toISOString(),reps:input.valueAsNumber};
+   S.challengeSaving=true;
+   $('[data-a="challenge-save"]').disabled=true;
+   try{
+     const ref=doc(db,'user_settings','main');
+     const records=await runTransaction(db,async tx=>{
+       const current=(await tx.get(ref)).data()?.challengeLog||{};
+       const rows=[...(current[i]||[]),attempt];
+       tx.set(ref,{challengeLog:{[i]:rows}},{merge:true});
+       return {...current,[i]:rows};
+     });
+     if(S.u?.uid===uid)S.challengeLog=records;
+     Object.assign(v,{started:null,ms:0,value:'',saved:true});
+   }catch{alert('Essai non enregistré. Vérifie ta connexion et réessaie.')}
+   finally{S.challengeSaving=false;if(S.view?.challenge!=null)R()}
+ }
+};
+document.addEventListener('input',e=>{
+ if(e.target.id==='challenge-reps'){S.view.value=e.target.value;S.view.saved=false;}
+});
 const tabs=()=>S.tab=='train'?train():S.tab=='ex'?exTab():S.tab=='st'?stats():ai();
 const isSided=e=>e?.sided??/side plank|planche latérale|gainage latéral/i.test([e?.nameEn,e?.nameFr].join(' '));
 const blockSteps=ids=>ids.flatMap(id=>isSided(exOf(id))?[{id,side:'left'},{id,side:'right'}]:[{id}]);
@@ -1435,16 +1600,7 @@ const A={
  'next-series':nextSeries,
  'undo-series':undoSeries,
  'correct-series':correctSeries,
- challenge:d=>{const level=Number(d.level);if(!challengeLevels[level]||!challengeUnlocked(level))return;S.view={challenge:level};R();scrollTo(0,0);},
- 'challenge-save':async()=>{
-  const level=S.view.challenge,reps=$('#challenge-reps')?.valueAsNumber;
-  if(S.challengeSaving||!challengeUnlocked(level)||!Number.isInteger(reps)||reps<1||reps>500)return;
-  S.challengeSaving=true;
-  const records={...S.challengeLog,[level]:[...(S.challengeLog?.[level]||[]),{date:new Date().toISOString(),reps}].slice(-60)};
-  try{await setDoc(doc(db,'user_settings','main'),{challengeLog:records},{merge:true});S.challengeLog=records;R();}
-  catch{alert('Impossible d’enregistrer la tentative.');}
-  finally{S.challengeSaving=false;}
- },
+ ...skillActions,
  'month-program':async()=>{
   const P=prog();if(!P)return;
   const monthly={...S.monthly,[monthKey()]:P.id};
@@ -1554,7 +1710,7 @@ const A={
   S.summary={count,duration:Date.now()-W.t0,test:W.test};
   W=null;RT=null;S.view=null;S.tab='train';R();
  },
- back:()=>{const v=S.view;if(v.quick){S.view=null;R();return;}if(v.returnTo){S.view=v.returnTo;R();return;}if(v.challenge!=null){S.view=null;R();return;}if(v.guided&&(W.guided?.saving||W.correcting))return;if(v.guided&&W.guided?.replay){W.lastSeries=W.guided.replay.last;return restoreNext();}if(v.ex||v.guided)S.view={ses:1};else if(v.hist)S.view=null;else{if(!confirm('Leave this workout? Saved exercises are kept.'))return;W=null;RT=null;S.view=null}R()},
+ back:()=>{const v=S.view;if(v.quick){S.view=null;R();return;}if(v.returnTo){S.view=v.returnTo;R();return;}if(v.challenge!=null){if(v.challenge!=='home')return showSkill('home');S.view=null;R();return;}if(v.guided&&(W.guided?.saving||W.correcting))return;if(v.guided&&W.guided?.replay){W.lastSeries=W.guided.replay.last;return restoreNext();}if(v.ex||v.guided)S.view={ses:1};else if(v.hist)S.view=null;else{if(!confirm('Leave this workout? Saved exercises are kept.'))return;W=null;RT=null;S.view=null}R()},
  hist:async d=>{
   const previous=S.view,tab=S.tab;
   try{
@@ -1591,7 +1747,10 @@ let SW=null;const TABS=['train','ex','st','ai'];
 addEventListener('touchstart',e=>{const t=e.touches[0];SW=e.touches.length==1&&t.clientX>28&&S.u&&!S.view&&!S.cfg&&!S.edit&&!DR&&!e.target.closest('input,select,textarea,details[open],[data-drag]')?{x:t.clientX,y:t.clientY,t:Date.now()}:null},{passive:true});
 addEventListener('touchend',e=>{if(!SW)return;const t=e.changedTouches[0],dx=t.clientX-SW.x,dy=t.clientY-SW.y,ok=Date.now()-SW.t<700&&Math.abs(dx)>70&&Math.abs(dy)<Math.abs(dx)*.5;SW=null;if(!ok||S.view||S.cfg||S.edit)return;
  const i=TABS.indexOf(S.tab)+(dx<0?1:-1);if(i>=0&&i<TABS.length)A.tab({t:TABS[i]})},{passive:true});
-setInterval(()=>{tickChrono();const g=$('#gt');if(g&&W)g.textContent=fm(Date.now()-(W.t0||Date.now()));
+setInterval(()=>{tickChrono();
+ const skillTimer=$('#skill-time');
+ if(skillTimer&&S.view?.started)skillTimer.textContent=fm(elapsedSkill(S.view));
+ const g=$('#gt');if(g&&W)g.textContent=fm(Date.now()-(W.t0||Date.now()));
  const limit=$('#express-time');if(limit&&W){
   const remaining=Math.max(0,limitMs()-(Date.now()-W.t0));
   limit.textContent=fm(remaining);
