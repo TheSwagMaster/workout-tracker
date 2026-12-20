@@ -175,6 +175,11 @@ html[data-th=light] :is(.category-card[data-c=lower],.plan-card[data-card=lower]
 .plan-card .plan-block { padding:7px 0; }
 .plan-card .gx { display:grid; align-content:center; }
 .plan-exercise { color:var(--text); background:transparent; border-color:transparent; padding:2px 6px; min-height:34px; width:100%; text-align:left; font-weight:500; }
+.express-home {display:flex;align-items:center;text-align:left;width:100%;margin-bottom:12px;padding:16px;gap:14px;border:1px solid var(--accent)}
+.express-home span {flex:1}
+.express-home strong {font-size:1.1rem}
+.express-home small {display:block;margin-top:4px;color:var(--muted)}
+.express-home .icon {color:var(--accent);width:24px;height:24px}
 .plan-actions { display:grid; gap:8px; border-top:1px solid var(--line); padding-top:12px; }
 .plan-actions button { min-height:49px; display:flex; align-items:center; justify-content:center; gap:7px; }
 .home-preview { display:none; }
@@ -446,6 +451,10 @@ function train(){
  return `<header class="row page-head home-head"><div><div class="s">${esc(new Date().toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'}))}</div><h1>${fr?'On s’entraîne ?':'Ready to train?'}</h1></div><button data-a="cog" class="ic" aria-label="${fr?'Réglages':'Settings'}">${icon('settings')}</button></header>`
   +(S.summary?sessionSummary():'')+(S.draft?draftCard():'')+`<div class="home-grid"><section>
   <h2 class="section-title">${fr?'Choisis ta séance':'Choose your workout'}</h2>
+  <button class="glass express-home" data-a="quick">
+   ${icon('bolt')}<span><strong>${fr?'Séance express':'Express workout'}</strong>
+   <small>${fr?'Choisir un format':'Choose a format'} · 5–45 min</small></span>${icon('next')}
+  </button>
   <div class="category-grid">${['upper','lower'].map(key=>{
     const last=recent.find(w=>w.category===key), count=groups(P,key).length;
     return `<button class="category-card" data-a="category" data-c="${key}" aria-pressed="${c===key}">
@@ -457,8 +466,7 @@ function train(){
    <div class="row section-head"><h2>${fr?'Au programme':'Workout plan'}</h2><button data-a="edt" data-c="${c}">${editing?'Done':'Edit'}</button></div>
    ${programBlocks(P,c,editing)||`<p class="s">${fr?'Aucun exercice dans cette séance.':'No exercises in this workout.'}</p>`}
    ${editing?`<div class="row item"><select id="add-${c}" aria-label="Add an exercise"><option value="">Add an exercise…</option>${opts()}</select><button data-a="add" data-c="${c}">Add</button></div>`:''}
-   ${P[c].length&&!editing?`<div class="plan-actions"><button class="p" data-a="start" data-c="${c}">${fr?'Démarrer':'Start'} · ${categoryName(c)}</button>
-   <button data-a="quick" data-c="${c}">${icon('bolt')} ${fr?'Séance express':'Express workout'} · 5–45 min</button></div>`:''}
+   ${P[c].length&&!editing?`<div class="plan-actions"><button class="p" data-a="start" data-c="${c}">${fr?'Démarrer':'Start'} · ${categoryName(c)}</button></div>`:''}
   </div></section><aside>
    ${featured?`<div class="glass card home-preview"><div class="s">${fr?'Aperçu de la séance':'Workout preview'}</div><h2>${esc(dn(featured))}</h2>${exerciseIllustration(featured)}<button data-a="hist" data-id="${esc(featured.id)}">${fr?'Voir la fiche exercice':'Open exercise sheet'}</button></div>`:''}
    <div class="glass card challenge-card"><h2>${fr?'Défi calisthénie':'Calisthenics challenge'}</h2><p class="s">${fr?'4 niveaux · progression en pompes':'4 levels · push-up progression'}</p>
@@ -794,10 +802,12 @@ function quickView(){
  const options=(names,current)=>names.map((n,i)=>`<option value="${i}" ${i===current?'selected':''}>${esc(n)}</option>`).join('');
  const field=(key,label,value,min,max,i='')=>`<label>${label}<input required type="number" inputmode="numeric" min="${min}" max="${max}" data-quick="${key}" data-index="${i}" value="${esc(value)}"></label>`;
  return head('Séance express',true)+`<section class="quick">
- ${saved.length?`<div class="glass card"><h2>Mes modèles</h2>${saved.map((t,i)=>`<div class="row"><button data-a="q-load" data-i="${i}">${esc(t.name)} · ${esc(t.minutes)} min</button><button data-a="q-delete" data-i="${i}" aria-label="Supprimer ${esc(t.name)}">×</button></div>`).join('')}</div>`:''}
- <div class="glass card"><h2>Format</h2><div class="q-grid">
+
+ <div class="glass card"><h2>Choisir un format</h2><div class="q-grid">
  ${formats.map(([name],i)=>`<button data-a="q-format" data-i="${i}" aria-pressed="${i===q.kind}">${name}</button>`).join('')}</div>
- <div class="q-grid">${field('minutes','Durée (min)',q.minutes,5,45)}${field('rest','Repos (s)',q.rest,0,300)}
+ </div>
+ ${saved.length?`<div class="glass card"><h2>Mes modèles</h2>${saved.map((t,i)=>`<div class="row"><button data-a="q-load" data-i="${i}">${esc(t.name)} · ${esc(t.minutes)} min</button><button data-a="q-delete" data-i="${i}" aria-label="Supprimer ${esc(t.name)}">×</button></div>`).join('')}</div>`:''}
+ <div class="glass card"><h2>Réglages</h2><div class="q-grid">${field('minutes','Durée (min)',q.minutes,5,45)}${field('rest','Repos (s)',q.rest,0,300)}
  <label>Niveau<select data-quick="level">${options(['Débutant','Intermédiaire','Avancé'],q.level)}</select></label>
  <label>Matériel<select data-quick="free">${options(['Tout','Sans matériel'],+q.free)}</select></label></div>
  <p class="s">Le niveau réinitialise les séries et les objectifs. Recomposer remplace la liste. La durée déclenche une alerte, tu peux finir à ton rythme.</p>
@@ -846,10 +856,9 @@ document.addEventListener('change',({target:t})=>{
  R();
 });
 const quickActions={
- 'quick':d=>{
-   if(S.draft)return alert('Reprends ou abandonne d’abord la séance en cours.');
-   S.quick={minutes:20,level:1,free:false,cat:d.c};
-   selectFormat(d.c==='upper'?1:2);S.view={quick:true};R();scrollTo(0,0);
+ 'quick':()=>{
+   S.quick={minutes:20,level:1,free:false,cat:S.category||'upper'};
+   selectFormat(0);S.view={quick:true};R();scrollTo(0,0);
  },
  'q-format':d=>{selectFormat(+d.i);R()},
  'q-fill':()=>{populate();R()},
@@ -1590,6 +1599,13 @@ setInterval(()=>{tickChrono();const g=$('#gt');if(g&&W)g.textContent=fm(Date.now
   if(!remaining)limit.textContent='Objectif atteint';
  }
  if(RT){const r=$('#rt'),dial=$('#rest-dial'),rem=RT.end-Date.now();if(dial)dial.style.setProperty('--remaining',restPercent()+'%');if(rem>0){if(r)r.textContent=fm(rem+999)}else if(!RT.b){RT.b=1;RT.hide=Date.now()+4000;beep();if(r)r.textContent='00:00'}else if(Date.now()>RT.hide&&!$('.prior-editor[open]')){RT=null;R()}}},300);
+function openExpressLink(){
+ const url=new URL(location.href);
+ if(!prog()||W||url.searchParams.get('express')!=='1')return;
+ url.searchParams.delete('express');
+ history.replaceState(history.state,'',url);
+ A.quick();
+}
 onAuthStateChanged(auth,async u=>{S.u=u;if(u){try{await load()}catch(e){alert('Could not load data: '+e.message)}
-  if(!W&&!S.draft)try{const d=JSON.parse(localStorage.getItem(DK)||'null');if(d&&d.uid==u.uid&&Date.now()-d.t<432e5&&S.pr.some(p=>p.id==d.W.pid)&&(!d.v.ex||d.v.ex.every(id=>exOf(id))))S.draft=d;else delDraft()}catch(e){delDraft()}}R();if(u){genTips();void syncTodo();}});
+  if(!W&&!S.draft)try{const d=JSON.parse(localStorage.getItem(DK)||'null');if(d&&d.uid==u.uid&&Date.now()-d.t<432e5&&S.pr.some(p=>p.id==d.W.pid)&&(!d.v.ex||d.v.ex.every(id=>exOf(id))))S.draft=d;else delDraft()}catch(e){delDraft()}}R();if(u){openExpressLink();genTips();void syncTodo();}});
 </script></body></html>
