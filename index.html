@@ -614,6 +614,7 @@ const planActions={
    try{
      await settle(updateDoc(doc(db,'exercise_logs',row.key),{feeling:note}));
      row.feeling=note;s.edit=null;
+     const kept=S.lg?.find(x=>x.id===row.key);if(kept)kept.feeling=note;
    }catch{alert('Note non enregistrée. Réessaie après reconnexion.')}
    finally{s.saving=false;R()}
  },
@@ -846,7 +847,22 @@ async function saveExerciseFamilies(){
  }
 }
 const soon=(t,p)=>head(t)+`<div class="glass card"><p>Coming in ${p}.</p></div>`;
-async function loadSt(quiet=false){try{const[a,b]=await Promise.all([getDocs(col('workouts')),getDocs(col('exercise_logs'))]);S.ws=a.docs.map(d=>d.data());S.lg=b.docs.map(d=>d.data());if(S.tab=='st'&&!S.view)R()}catch(e){if(quiet)throw new Error(S.lang==='fr'?'Impossible de charger les performances. Réessaie.':'Could not load workout history. Try again.');alert('Could not load statistics: '+e.message)}}
+// Tout l'historique est lu une fois par lancement. Ensuite, seuls les 7 derniers jours sont relus.
+let historyOf=null;
+async function loadSt(quiet=false){
+ const uid=S.u?.uid,known=historyOf===uid;
+ const since=new Date(Date.now()-7*864e5).toISOString();
+ const read=name=>getDocs(known?query(col(name),where('date','>=',since)):col(name));
+ try{
+  const found=await Promise.all([read('workouts'),read('exercise_logs')]);
+  if(S.u?.uid!==uid)return;
+  const merge=(old,snap)=>[...new Map([...(known?old:[]).map(x=>[x.id,x]),...snap.docs.map(d=>[d.id,{...d.data(),id:d.id}])]).values()];
+  S.ws=merge(S.ws,found[0]);S.lg=merge(S.lg,found[1]);
+  // Une lecture faite hors ligne peut être incomplète : la suivante relira tout.
+  historyOf=known||found.every(x=>!x.metadata?.fromCache)?uid:null;
+  if(S.tab=='st'&&!S.view)R();
+ }catch(e){if(quiet)throw new Error(S.lang==='fr'?'Impossible de charger les performances. Réessaie.':'Could not load workout history. Try again.');alert('Could not load statistics: '+e.message)}
+}
 const wk=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x.getTime()};
 // Après un changement de type, les anciennes séries n'ont pas la nouvelle mesure.
 const measured=(logs,timed)=>logs.map(l=>({...l,sets:l.sets.filter(x=>timed?x.s>0:x.r>0)})).filter(l=>l.sets.length);
@@ -1605,7 +1621,25 @@ const nav=()=>`<nav class="glass" aria-label="Workout Tracker"><strong class="de
  const current=S.tab==k&&!S.view;
  return `<button data-a="tab" data-t="${k}" ${current?'class="on" aria-current="page"':''}>${icon(k)}<span>${l}</span></button>`
 }).join('')}<button class="desktop-only nav-settings" data-a="cog">${icon('settings')}<span>Settings</span></button></nav>`;
-function R(){const a=$('#app');saveDraft();if(!S.u){a.innerHTML=login();tr();return}
+// Garde l'écran allumé pendant une séance, pour voir et entendre la fin du repos.
+// L'écran peut s'éteindre après 15 min sans toucher le téléphone.
+let wake=null,touchedAt=Date.now();
+async function keepAwake(){
+ const wanted=Boolean(W)&&!document.hidden&&Date.now()-touchedAt<15*60000;
+ if(!wanted){const old=wake;wake=null;if(old&&old!=='asking')old.release().catch(()=>{});return}
+ if(wake||!navigator.wakeLock)return;
+ wake='asking';
+ try{
+  const lock=await navigator.wakeLock.request('screen');
+  if(wake!=='asking'){lock.release().catch(()=>{});return}
+  wake=lock;lock.addEventListener('release',()=>{if(wake===lock)wake=null});
+ }catch{if(wake==='asking')wake=null}
+}
+document.addEventListener('pointerdown',()=>{touchedAt=Date.now()});
+document.addEventListener('click',()=>void keepAwake());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)touchedAt=Date.now();void keepAwake()});
+setInterval(()=>{if(wake)void keepAwake()},30000);
+function R(){const a=$('#app');saveDraft();void keepAwake();if(!S.u){a.innerHTML=login();tr();return}
  const v=S.view;const active=v&&(v.guided||v.ex||v.ses||v.returnTo?.guided);a.innerHTML=`<main${active?` class="session-view ${W?.cat||''}"`:` class="workspace${v?.challenge!=null?' challenge-page':''}"`}>${!v?tabs():v.quick?quickView():v.guided?guidedView():v.ex?exView():v.hist?hist():v.coach?ai():v.challenge!=null?challengeView():ses()}</main>`+(active?'':nav())+(S.cfg?sheet():'');tr();if(v?.quick)updateEstimate();
  const input=$('#ai-in');
  if(input){input.value=S.aiRetry||'';sizeCoachInput(input)}
@@ -2368,7 +2402,7 @@ function openExpressLink(){
  A.quick();
 }
 onAuthStateChanged(auth,async u=>{if(S.u?.uid!==u?.uid){
-    W=null;RT=null;T={acc:0,st:null};
+    W=null;RT=null;T={acc:0,st:null};historyOf=null;
     Object.assign(S,{summary:null,chat:[],view:null,aiRetry:'',aiError:'',busy:false,quick:null,draft:null,lg:[],ws:[],recentWorkouts:[],aiUrl:'',challengeLog:{},pr:[],ex:[]});
   }S.u=u;if(u){try{await load()}catch(e){alert('Could not load data: '+e.message)}
   if(!W&&!S.draft)try{const d=JSON.parse(localStorage.getItem(DK)||'null');if(d&&d.uid==u.uid&&Date.now()-d.t<432e5&&S.pr.some(p=>p.id==d.W.pid)&&(!d.v.ex||d.v.ex.every(id=>exOf(id))))S.draft=d;else delDraft()}catch(e){delDraft()}}R();if(u){openExpressLink();genTips();void syncTodo();}});
