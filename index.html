@@ -2661,8 +2661,14 @@ let RT=null,AC=null;
 const validRest=seconds=>Number.isInteger(seconds)&&seconds>=15&&seconds<=600;
 const savedRest=Number(LS('wt_rest'));
 S.rest=validRest(savedRest)?savedRest:90;
-const unlock=()=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}};
-const beep=()=>{try{unlock();const o=AC.createOscillator(),g=AC.createGain();o.connect(g);g.connect(AC.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(AC.currentTime+.4);navigator.vibrate&&navigator.vibrate(200)}catch(e){}};
+// Session « ambient » : nos bips se mélangent à la musique des autres apps au lieu de la couper (iOS 16.4+).
+try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){}
+// Le contexte audio ne reste actif que le temps d'un bip : laissé ouvert, iOS le relance au retour dans l'app et coupe la musique.
+let acSleep=0;
+const quiet=()=>{clearTimeout(acSleep);if(AC)AC.suspend().catch(()=>{})};
+const unlock=()=>{try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();clearTimeout(acSleep);acSleep=setTimeout(quiet,1000);return AC.resume().catch(()=>{})}catch(e){}};
+const beep=()=>{try{navigator.vibrate&&navigator.vibrate(200);const asked=Date.now();unlock()?.then(()=>{if(AC.state!='running'||Date.now()-asked>2000)return;const o=AC.createOscillator(),g=AC.createGain();o.connect(g);g.connect(AC.destination);o.frequency.value=880;g.gain.value=.15;o.start();o.stop(AC.currentTime+.4);clearTimeout(acSleep);acSleep=setTimeout(quiet,1000)})}catch(e){}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)quiet()});
 const topBar=(showRest=true)=>`<div class="session-clock"><span>${W.test?'Mode test · ':''}Temps de séance${W.express?`<br><small>${esc(W.quick?.name||"Express")} · <span id="express-time">${fm(Math.max(0,limitMs()-(Date.now()-W.t0)))}</span></small>`:''}</span><strong id="gt">${fm(Date.now()-(W.t0||Date.now()))}</strong></div>`+(showRest&&RT?`<div class="glass card"><div class="row"><div style="flex:1"><div class="s">Rest</div><div class="tm" id="rt">${fm(Math.max(0,RT.end-Date.now())+999)}</div></div><button data-a="rt15">+15 s</button><button data-a="rtx">Skip</button></div></div>`:'');
 async function loadUsage(){if(!S.aiUrl||S.usg)return;S.usg=1;try{const tok=await auth.currentUser.getIdToken(),r=await fetch(S.aiUrl,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({mode:'usage'})});if(r.ok){const d=await r.json();if(d.usage){S.usage=d.usage;if(S.tab=='ai'&&!S.view)R()}}}catch(e){}S.usg=0}
 const A={
