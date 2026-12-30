@@ -633,6 +633,7 @@ async function askCoach(token,body){
    try{return await coachPost(token,body)}catch{}
  }
  let code='C1',why=textLabel('Le coach est injoignable. Vérifie ta connexion et réessaie.','The coach cannot be reached. Check your connection and try again.');
+ S.aiAddress=false;
  try{
    await within(coachPost(token,{mode:'usage'}),8000);
    code='C3';why=textLabel('Le service du coach répond, mais l’analyse s’est interrompue.','The coach service responds, but the analysis was interrupted.');
@@ -640,10 +641,20 @@ async function askCoach(token,body){
    try{
      await within(fetch(S.aiUrl,{mode:'no-cors',cache:'no-store'}),8000);
      code='C2';why=textLabel('Le service du coach est en ligne, mais il refuse la demande ou plante.','The coach service is online, but it rejects the request or crashes.');
-   }catch{}
+   }catch{
+     // HEAD contourne le cache de l'app : une réponse prouve qu'internet marche.
+     try{
+       await within(fetch('manifest.webmanifest',{method:'HEAD',cache:'no-store'}),8000);
+       code='C4';S.aiAddress=true;why=textLabel('Internet marche, mais l’adresse du coach ne répond pas. Vérifie-la ci-dessous.','The internet works, but the coach address does not respond. Check it below.');
+     }catch{}
+   }
  }
  throw Error(why+' ('+code+' · '+seconds+' s)');
 }
+const coachAddress=()=>`<details class="glass card reveal" ${S.aiAddress?'open':''}><summary><span>${textLabel('Adresse du coach','Coach address')}</span>${icon('down')}</summary>
+ <p class="s">${textLabel('Elle doit être identique à celle de ton Worker dans Cloudflare.','It must match the address of your Worker in Cloudflare.')}</p>
+ <input id="aiu" type="url" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="${textLabel('Adresse du coach','Coach address')}" value="${esc(S.aiUrl)}">
+ <button data-a="aiurl" style="width:100%;margin-top:8px">${textLabel('Vérifier et enregistrer','Check and save')}</button></details>`;
 // Motif technique renvoyé par le service, affiché pour savoir quoi réparer.
 const coachReason=e=>[e?.error?.message,e?.error,e?.message,e?.detail].find(x=>x&&typeof x==='string')?.replace(/\s+/g,' ').slice(0,160)||'';
 function parseCoach(text){
@@ -1422,7 +1433,7 @@ document.addEventListener('input',e=>{
 });
 const msg=(m,i)=>`<div class="glass card ${m.r=='user'?'chat-user':'chat-coach'}">${m.r==='ai'?coachMarkdown(m.t):`<div style="white-space:pre-wrap">${esc(m.t)}</div>`}${proposalCard(m,i)}${m.p?prop(m,i):''}${m.sw?`<div class="grp"><div class="s">Replace in your active program</div><div class="big">${esc(m.sw.from)} → ${esc(m.sw.to)}</div><div class="row"><button class="p" data-a="oks" data-i="${i}" style="flex:1">Confirm</button><button data-a="no" data-i="${i}" style="flex:1">Dismiss</button></div></div>`:''}</div>`;
 const ai=()=>!S.aiUrl?head('AI Coach',S.view?.coach)+`<div class="glass card"><p>Paste the address of your Cloudflare Worker to connect the coach. Tracking works without it.</p><input id="aiu" placeholder="https://workout-coach.xxx.workers.dev"><div style="height:8px"></div><button class="p" data-a="aiurl">Save</button></div>`:
- head('AI Coach',S.view?.coach)+coachPanel()+(S.view?.coach?'':'<button class="coach-action" data-a="ask-plan" data-mode="program">Adapter mon programme</button><div class="feeling-buttons"><button data-a="quick">Séance express</button><button data-a="challenge">Défi calisthénie</button></div>')+gearCard()+`${S.usage?'<div class="s" style="margin-bottom:6px">AI requests today: '+S.usage.used+' / '+S.usage.limit+'</div>':''}<div class="s" style="margin-bottom:10px">Suggestions are never applied without your confirmation. The coach receives your message and workout context.</div>`+(S.chat.length?'':'<div class="glass card"><div class="s">Try: “Generate an Upper/Lower program for next month”, “Replace lateral raises”, or “Analyse my progress”.</div></div>')+S.chat.map((m,i)=>S.view?.task&&m.task!==S.view.task?'':msg(m,i)).join('')+(S.busy?'<div class="s">Thinking…</div>':'')+`<div class="glass card">${S.aiError?`<p class="s" role="status">${esc(S.aiError)}</p>`:''}<textarea id="ai-in" rows="3" aria-label="Message au coach" placeholder="Ask your coach…" ${S.busy?'disabled':''}></textarea><div style="height:8px"></div><button class="p" data-a="send" style="width:100%">${S.aiError?'Réessayer':'Send'}</button></div>`;
+ head('AI Coach',S.view?.coach)+coachPanel()+(S.view?.coach?'':'<button class="coach-action" data-a="ask-plan" data-mode="program">Adapter mon programme</button><div class="feeling-buttons"><button data-a="quick">Séance express</button><button data-a="challenge">Défi calisthénie</button></div>')+gearCard()+`${S.usage?'<div class="s" style="margin-bottom:6px">AI requests today: '+S.usage.used+' / '+S.usage.limit+'</div>':''}<div class="s" style="margin-bottom:10px">Suggestions are never applied without your confirmation. The coach receives your message and workout context.</div>`+(S.chat.length?'':'<div class="glass card"><div class="s">Try: “Generate an Upper/Lower program for next month”, “Replace lateral raises”, or “Analyse my progress”.</div></div>')+S.chat.map((m,i)=>S.view?.task&&m.task!==S.view.task?'':msg(m,i)).join('')+(S.busy?'<div class="s">Thinking…</div>':'')+`<div class="glass card">${S.aiError?`<p class="s" role="status">${esc(S.aiError)}</p>`:''}<textarea id="ai-in" rows="3" aria-label="Message au coach" placeholder="Ask your coach…" ${S.busy?'disabled':''}></textarea><div style="height:8px"></div><button class="p" data-a="send" style="width:100%">${S.aiError?'Réessayer':'Send'}</button></div>`+coachAddress();
 const challengeLevels=[
  {name:'Pompes au mur',tip:'Pose les mains à hauteur des épaules. Plie les coudes en gardant la tête et le bassin alignés, puis repousse le mur.'},
  {name:'Pompes inclinées',tip:'Utilise un support stable. Garde le corps gainé et rapproche la poitrine du support avant de repousser.'},
@@ -2820,7 +2831,14 @@ const A={
  ren:async d=>{const e=exOf(d.id),en=prompt('English name',e.nameEn);if(!en)return;
   if(S.ex.some(x=>x.id!=e.id&&x.nameEn.toLowerCase()==en.trim().toLowerCase()))return alert('This name already exists.');
   await updateDoc(doc(db,'exercises',e.id),{nameEn:en.trim(),nameFr:e.nameFr==e.nameEn?en.trim():e.nameFr});await load();R()},
- aiurl:async()=>{const v=$('#aiu').value.trim();if(!/^https:\/\//.test(v))return alert('Enter the full https:// address.');await setDoc(doc(db,'user_settings','main'),{aiUrl:v},{merge:true});S.aiUrl=v;R()},
+ aiurl:async()=>{const v=$('#aiu').value.trim();if(!/^https:\/\//.test(v))return alert('Enter the full https:// address.');
+  const button=$('[data-a=aiurl]');button.disabled=true;
+  // Vérification sans jeton : on ne transmet rien tant que l'adresse n'existe pas.
+  try{await within(fetch(v,{mode:'no-cors',cache:'no-store'}),8000)}
+  catch{button.disabled=false;return alert(textLabel('Cette adresse ne répond pas. Rien n’a été changé.','This address does not respond. Nothing was changed.'))}
+  try{await setDoc(doc(db,'user_settings','main'),{aiUrl:v},{merge:true})}
+  catch{button.disabled=false;return alert(textLabel('Adresse non enregistrée. Réessaie.','Address not saved. Try again.'))}
+  S.aiUrl=v;S.aiAddress=false;S.aiError='';S.usage=null;R();alert(textLabel('Adresse enregistrée. Tu peux relancer l’analyse.','Address saved. You can run the analysis again.'))},
  send:async()=>{const i=$('#ai-in'),t=i?.value.trim();if(!t||S.busy)return;S.aiError='';S.aiRetry='';const task=S.view?.task,uid=S.u.uid,programId=prog()?.id;
   S.chat.push({r:'user',t,task});S.busy=1;R();
   try{await loadSt(true);
